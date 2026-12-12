@@ -8,6 +8,7 @@ import {
   seriesPalette,
   renderYearly,
   renderMoving,
+  renderAllTime,
   renderQuarterly as drawQuarterlyChart,
   renderDonut,
   renderCapitalStructure,
@@ -342,7 +343,10 @@ function renderTiles() {
         ' today')
     : null;
 
-  const perfCell = (label, v) => h('div', {}, h('b', { class: tone(v) === 'pos' ? 'up' : tone(v) === 'neg' ? 'down' : '' }, signedPct(v == null ? null : v / 100, 0)), h('span', {}, label));
+  const perfCell = (label, r) => h('div', {}, h('b', { class: tone(r) === 'pos' ? 'up' : tone(r) === 'neg' ? 'down' : '' }, signedPct(r, 0)), h('span', {}, label));
+  const perfRow = (y1, y5, y10) => h('div', { class: 'perf' }, perfCell('1Y', y1), perfCell('5Y', y5), perfCell('10Y', y10));
+  const toRatio = (v) => (v == null ? null : v / 100);
+  const niPerf = data.netIncomePerf ?? {};
   const tile = (label, value, ...subs) => h('div', { class: 'tile' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), ...subs);
 
   $('tiles').replaceChildren(
@@ -356,8 +360,12 @@ function renderTiles() {
     tile(`Revenue (FY${a0.year ?? ''})`, compactMoney(a0.revenue, fcur), delta(a0.revenue, a1.revenue, 'YoY')),
     tile(`Net income (FY${a0.year ?? ''})`, compactMoney(a0.netIncome, fcur), delta(a0.netIncome, a1.netIncome, 'YoY')),
     tile(`Free cash flow (FY${a0.year ?? ''})`, compactMoney(a0.fcf, fcur), delta(a0.fcf, a1.fcf, 'YoY')),
-    h('div', { class: 'tile' }, h('div', { class: 'label' }, 'Price performance'),
-      h('div', { class: 'perf' }, perfCell('1Y', data.perf.y1), perfCell('5Y', data.perf.y5), perfCell('10Y', data.perf.y10))),
+    h('div', { class: 'tile tile-perf' },
+      h('div', { class: 'label' }, 'Price performance'),
+      perfRow(toRatio(data.perf.y1), toRatio(data.perf.y5), toRatio(data.perf.y10)),
+      h('div', { class: 'perf-sub' },
+        h('div', { class: 'label' }, `Net profit (to FY${a0.year ?? ''})`),
+        perfRow(niPerf.y1, niPerf.y5, niPerf.y10))),
   );
 }
 
@@ -383,6 +391,54 @@ function renderOverviewCharts(val) {
     $('moving-note').hidden = false;
     $('moving-note').textContent = 'A 10-year moving average needs about ten comparable fiscal years; this company does not have enough history yet.';
   }
+
+  renderAllTimeSection(t, stockWord);
+}
+
+function renderAllTimeSection(t, stockWord) {
+  const cur = data.currency;
+  const fcur = data.fundamentalCurrency ?? cur;
+  const allTime = data.allTime?.[prefs.price] ?? null;
+  const statsEl = $('alltime-stats');
+  const legendEl = $('alltime-legend');
+  const chartBox = $('alltime-chart').parentElement;
+  const emptyEl = $('alltime-empty');
+
+  const statCard = (label, valueRatio, sub) =>
+    h('div', { class: 'alltime-stat' },
+      h('div', { class: 'k' }, label),
+      h('div', { class: `v ${tone(valueRatio) === 'pos' ? 'up' : tone(valueRatio) === 'neg' ? 'down' : ''}` }, signedPct(valueRatio, 0)),
+      sub ? h('div', { class: 's' }, sub) : null);
+
+  if (!allTime) {
+    $('alltime-sub').textContent = 'Cumulative net income vs stock gain across available history.';
+    statsEl.hidden = data.perf.all == null;
+    statsEl.replaceChildren(
+      ...(data.perf.all != null ? [statCard('Stock gain since listing (price)', data.perf.all / 100, 'Full listing history')] : []),
+    );
+    legendEl.replaceChildren();
+    chartBox.hidden = true;
+    emptyEl.hidden = false;
+    emptyEl.textContent = 'Needs at least two fiscal years with both a stock price and a positive starting net income.';
+    destroyChart('alltime-chart');
+    return;
+  }
+
+  $('alltime-sub').textContent = `Cumulative growth from FY${allTime.startYear} to FY${allTime.endYear} (${allTime.spanYears}Y) on the same timeline.`;
+  const statCards = [
+    statCard(`${stockWord} (${allTime.spanYears}Y)`, allTime.stockGain, `${money(allTime.startPrice, cur)} → ${money(allTime.endPrice, cur)}`),
+    statCard(`Net income (${allTime.spanYears}Y)`, allTime.profitGain, `${compactMoney(allTime.startProfit, fcur)} → ${compactMoney(allTime.endProfit, fcur)}`),
+  ];
+  if (data.perf.all != null) {
+    statCards.push(statCard('Since listing (price)', data.perf.all / 100, 'Full TradingView listing history'));
+  }
+  statsEl.hidden = false;
+  statsEl.replaceChildren(...statCards);
+
+  legendEl.replaceChildren(legendKey('line', t.stock, stockWord), legendKey('line', t.profit, 'Net income'));
+  chartBox.hidden = false;
+  emptyEl.hidden = true;
+  renderAllTime($('alltime-chart'), allTime, t, { stockLabel: stockWord, priceCurrency: cur, fundCurrency: fcur });
 }
 
 function renderProfile() {

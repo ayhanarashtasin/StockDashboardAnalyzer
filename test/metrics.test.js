@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changeRatio, mean, median, priceAtFiscalYearEnds, computeValuation } from '../lib/metrics.js';
+import { changeRatio, mean, median, priceAtFiscalYearEnds, computeValuation, horizonChanges, buildAllTime } from '../lib/metrics.js';
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} !~ ${b}`);
 
@@ -154,4 +154,44 @@ test('missing price history does not crash', () => {
   const v = computeValuation({ years: [2025, 2024, 2023], fyEndUnix: unix(2025, 12), profit: [3, 2, 1], bars: [] });
   assert.equal(v.headline.verdict, null);
   assert.equal(v.headline.sinceFyEnd, null);
+});
+
+test('horizonChanges computes 1Y, 5Y, and 10Y cumulative profit growth from positive bases', () => {
+  const years = Array.from({ length: 12 }, (_, i) => 2026 - i); // 2026..2015
+  const netIncome = years.map((y) => (y === 2026 ? 200 : y === 2025 ? 160 : y === 2021 ? 100 : y === 2016 ? 50 : 80));
+  const out = horizonChanges(years, netIncome);
+  near(out.y1, 200 / 160 - 1);
+  near(out.y5, 200 / 100 - 1);
+  near(out.y10, 200 / 50 - 1);
+
+  // Short history & negative base year return null where inapplicable
+  const short = horizonChanges([2026, 2025, 2021], [100, -20, 50]);
+  assert.equal(short.y1, null);
+  near(short.y5, 1);
+  assert.equal(short.y10, null);
+});
+
+test('buildAllTime anchors on earliest year with positive price and profit', () => {
+  // 2020 had a loss (-10) and 2021 had no price -> anchor must start at 2022.
+  const rows = [
+    { year: 2025, fyEnd: '2025-12', price: 300, profit: 400 },
+    { year: 2024, fyEnd: '2024-12', price: 200, profit: 250 },
+    { year: 2023, fyEnd: '2023-12', price: 150, profit: 150 },
+    { year: 2022, fyEnd: '2022-12', price: 100, profit: 100 },
+    { year: 2021, fyEnd: '2021-12', price: null, profit: 80 },
+    { year: 2020, fyEnd: '2020-12', price: 50, profit: -10 },
+  ];
+  const all = buildAllTime(rows);
+  assert.equal(all.startYear, 2022);
+  assert.equal(all.endYear, 2025);
+  assert.equal(all.spanYears, 3);
+  near(all.stockGain, 2); // 300 / 100 - 1
+  near(all.profitGain, 3); // 400 / 100 - 1
+  assert.equal(all.series.length, 4);
+  near(all.series[0].stockCum, 0);
+  near(all.series[0].profitCum, 0);
+  near(all.series.at(-1).stockCum, 2);
+  near(all.series.at(-1).profitCum, 3);
+
+  assert.equal(buildAllTime([{ year: 2025, fyEnd: '2025-12', price: 100, profit: 50 }]), null);
 });

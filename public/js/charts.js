@@ -571,6 +571,62 @@ export function renderEarningsEstimates(canvas, rows, t, { isMoney, currency }) 
   return rows.length;
 }
 
+/** Cumulative all-time stock gain vs net income growth from earliest comparable fiscal year. */
+export function renderAllTime(canvas, allTime, t, { stockLabel, priceCurrency, fundCurrency }) {
+  const rows = allTime.series;
+  const line = (label, key, color) => ({
+    label,
+    data: rows.map((r) => r[key]),
+    borderColor: color,
+    backgroundColor: color,
+    borderWidth: 2.2,
+    borderJoinStyle: 'round',
+    borderCapStyle: 'round',
+    spanGaps: true,
+    tension: 0.1,
+    pointRadius: 3,
+    pointHoverRadius: 5.5,
+    pointBackgroundColor: color,
+    pointBorderColor: t.surface,
+    pointBorderWidth: 1.5,
+  });
+  mount(canvas, {
+    type: 'line',
+    data: {
+      labels: rows.map((r) => shortMonthYear(r.fyEnd)),
+      datasets: [line(stockLabel, 'stockCum', t.stock), line('Net income', 'profitCum', t.profit)],
+    },
+    options: {
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        x: xAxis(t),
+        y: {
+          grace: '8%',
+          border: { display: false },
+          grid: { color: (ctx) => (ctx.tick.value === 0 ? t.axis : t.grid), lineWidth: 1 },
+          ticks: { color: t.muted, maxTicksLimit: 7, callback: (v) => signedPct(v, 0) },
+        },
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          ...tooltipBase(t),
+          filter: (item) => item.raw != null,
+          callbacks: {
+            title: (items) => `Fiscal year ending ${monthYear(rows[items[0].dataIndex].fyEnd)} (vs FY${allTime.startYear})`,
+            label: (ctx) => {
+              const r = rows[ctx.dataIndex];
+              const rawVal = ctx.datasetIndex === 0 ? money(r.price, priceCurrency) : compactMoney(r.profit, fundCurrency);
+              return ` ${ctx.dataset.label}: ${signedPct(ctx.raw, 0)} (${rawVal})`;
+            },
+          },
+        },
+      },
+    },
+  });
+  return rows.length;
+}
+
 /** Dividend history (DPS bars + Dividend Yield % line). */
 export function renderDividendHistory(canvas, history, t, currency) {
   const list = (history ?? []).filter((d) => d.dps != null && d.dps > 0).slice().reverse();
