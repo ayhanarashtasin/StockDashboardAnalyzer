@@ -1,0 +1,70 @@
+# Stock Analyzer: cheap or over-hyped?
+
+Pick any stock from the **top 100 NASDAQ + top 500 NYSE** (by market cap) and see whether its share price
+has been running ahead of its profits.
+
+**The rule:** take the last 10 fiscal years. Average the yearly stock gain, average the yearly profit growth.
+Stock average **below** profit average = **cheap**. **Above** = **over-hyped**.
+
+Everything is fetched live and cached in memory for 6 hours. There is no database and no API key.
+
+## Run it
+
+```
+npm start          # then open http://localhost:3000 (also starts cloudflared quick tunnel if installed)
+npm run start:local # run without Cloudflare tunnel (recommended on a VPS; respects PORT=3000)
+npm test           # unit tests for the maths
+```
+
+Needs Node 20+ and an internet connection. No `npm install` (zero dependencies; Chart.js is vendored).
+Deep links work: `http://localhost:3000/#NYSE:BRK.B`.
+
+## Data sources (both free, no login)
+
+| Data | Source |
+|---|---|
+| NASDAQ / NYSE lists, market-cap ranking | TradingView public screener (`scanner.tradingview.com`) |
+| 20 years annual + 8 years quarterly net income, EPS, revenue, free cash flow, P/E | same |
+| Monthly price history (split-adjusted, and dividend-adjusted) | Yahoo Finance chart endpoint |
+
+No TradingView account, cookie or session is used or needed. **Never paste cookies or tokens into this project.**
+
+## How the numbers are built
+
+- **Yearly stock gain** = price at this fiscal year-end / price at the previous fiscal year-end - 1 (fiscal
+  year-ends come from TradingView, so Apple's September and NVIDIA's January are handled correctly).
+- **Yearly profit growth** = this year's profit / last year's - 1. Skipped when last year's profit was 0 or
+  negative (a % change from a loss means nothing).
+- Averages use only years where **both** numbers exist. Verdict needs at least 3 such years.
+- **Default profit measure is diluted EPS**, not net income: a share price is per share, and net income
+  ignores buybacks (which would bias buyback-heavy companies toward "over-hyped"). Net income is one click away.
+- **Default stock gain is price only.** "Incl. dividends" switches to total return.
+- **Cross-checks.** A plain average can be dominated by one freak year (e.g. profit going from $1 to $20).
+  So the same test is also run on the **median** and on the **10-year CAGR**. The headline is **Inconclusive**
+  (instead of a confident wrong answer) when the cross-checks contradict the average and either one year dominates it
+  or neither check agrees. If all three agree the verdict stands, with a caution chip if one year was large.
+- Yahoo gotcha, handled in `lib/yahoo.js`: `range=max` silently returns 3-month bars for long histories, which
+  misaligns every fiscal-year-end price. The code asks for an explicit 23-year period and refuses non-monthly data.
+- The verdict window ends at the **last fiscal year-end**, which can be up to ~14 months old. The page shows that
+  date and how far the price has moved since.
+
+## Limits, honestly
+
+- TradingView's screener and Yahoo's chart endpoint are **unofficial**. They can change, rate-limit or disappear
+  without notice, and TradingView's terms restrict automated extraction. Fine for a personal/internal prototype;
+  for anything commercial, swap in a licensed feed (the fetchers are isolated in `lib/tradingview.js` and `lib/yahoo.js`).
+- Companies with under ~3 years of history get "Not enough history".
+- ADRs report in another currency in some cases; a warning chip is shown when price and report currency differ.
+- Free-tier data can be wrong or delayed. This is a screening aid, not investment advice.
+
+## Layout
+
+```
+server.js            HTTP server + /api/universe + /api/stock
+lib/tradingview.js   universe + fundamentals (screener)
+lib/yahoo.js         monthly prices
+lib/metrics.js       the cheap/over-hyped maths (pure, unit-tested)
+lib/service.js       joins the sources, caches in memory
+public/              dashboard (HTML/CSS/JS modules, vendored Chart.js)
+test/metrics.test.js
+```

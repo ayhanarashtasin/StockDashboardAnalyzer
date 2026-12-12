@@ -1,0 +1,15 @@
+{
+  "name": "stock-analyzer-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cheap vs over-hyped: compares a stock's 10-year average yearly gain with its 10-year average yearly profit growth. Live data, no database.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "start:local": "node server.js --no-tunnel",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <script>
+    /* Default to OLED Dark per design system; respect any user-pinned preference before first paint. */
+    try {
+      const saved = localStorage.getItem('color-scheme');
+      document.querySelector('meta[name="color-scheme"]').content = saved === 'light' || saved === 'dark' ? saved : 'dark';
+    } catch {}
+  </script>
+  <title>Stock Analyzer · Live Valuation & Fundamentals Dashboard</title>
+  <meta name="description" content="Live NASDAQ and NYSE stock analyzer comparing 10-year stock gains against profit growth, with 20-year financials, segments, earnings, dividends, and screener.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to dashboard</a>
+
+  <header class="top">
+    <div class="wrap top-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M3 17 9 11l4 4 8-8"/><path d="M16 7h5v5"/></svg>
+        </span>
+        <div>
+          <h1>Stock Analyzer</h1>
+          <p class="tagline">Valuation, 20Y financials &amp; live quotes</p>
+        </div>
+      </div>
+
+      <div class="top-search combo">
+        <label class="sr-only" for="stock-input">Search stock by ticker or company</label>
+        <div class="combo-box">
+          <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="stock-input" type="text" role="combobox" aria-expanded="false" aria-controls="stock-list"
+                 aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Loading stocks…" disabled>
+          <kbd class="kbd-hint" aria-hidden="true">Ctrl K</kbd>
+          <ul id="stock-list" role="listbox" aria-label="Stocks" hidden></ul>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div class="header-ticker" id="header-ticker" hidden aria-live="off">
+          <span class="ht-sym" id="ht-sym"></span>
+          <span class="ht-price" id="ht-price"></span>
+          <span class="ht-chg" id="ht-chg"></span>
+        </div>
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="Switch color theme">
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M4.2 4.2 6 6M18 18l1.8 1.8M2 12h2.5M19.5 12H22M4.2 19.8 6 18M18 6l1.8-1.8"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="wrap">
+    <!-- Quick picks + global method controls -->
+    <section class="toolbar card" aria-label="Quick picks and valuation settings">
+      <div class="quick-wrap">
+        <span class="toolbar-label">Popular</span>
+        <div class="quick-picks" id="quick-picks" role="group" aria-label="Popular stocks"></div>
+      </div>
+
+      <div class="toolbar-controls">
+        <fieldset class="seg" id="seg-exchange">
+          <legend>Exchange</legend>
+          <label><input type="radio" name="exchange" value="all" checked><span>All</span></label>
+          <label><input type="radio" name="exchange" value="NASDAQ"><span>NASDAQ</span></label>
+          <label><input type="radio" name="exchange" value="NYSE"><span>NYSE</span></label>
+        </fieldset>
+
+        <fieldset class="seg" id="seg-profit">
+          <legend>Profit</legend>
+          <label><input type="radio" name="profit" value="eps" checked><span>EPS</span></label>
+          <label><input type="radio" name="profit" value="netIncome"><span>Net income</span></label>
+        </fieldset>
+
+        <fieldset class="seg" id="seg-price">
+          <legend>Return</legend>
+          <label><input type="radio" name="price" value="price" checked><span>Price</span></label>
+          <label><input type="radio" name="price" value="total"><span>Incl. div</span></label>
+        </fieldset>
+      </div>
+    </section>
+
+    <!-- Primary 5-tab workspace navigation -->
+    <div class="tabs-shell">
+      <div class="tablist" id="main-tablist" role="tablist" aria-label="Dashboard sections">
+        <button type="button" role="tab" id="tab-overview" aria-selected="true" tabindex="0" data-panel="panel-overview">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Overview</span>
+        </button>
+        <button type="button" role="tab" id="tab-financials" aria-selected="false" tabindex="-1" data-panel="panel-financials">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16"/><path d="M7 16v-5"/><path d="M12 16V7"/><path d="M17 16v-9"/></svg>
+          <span>Financials &amp; Health</span>
+        </button>
+        <button type="button" role="tab" id="tab-earnings" aria-selected="false" tabindex="-1" data-panel="panel-earnings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          <span>Earnings &amp; Dividends</span>
+        </button>
+        <button type="button" role="tab" id="tab-statements" aria-selected="false" tabindex="-1" data-panel="panel-statements">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M9 10v10"/></svg>
+          <span>Statements &amp; CSV</span>
+        </button>
+        <button type="button" role="tab" id="tab-screener" aria-selected="false" tabindex="-1" data-panel="panel-screener">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></svg>
+          <span>Market Screener</span>
+          <span class="tab-pill" id="screener-count">600</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+    <div id="sort-status" class="sr-only" role="status" aria-live="polite"></div>
+
+    <!-- Stock-specific panels -->
+    <div id="dashboard" hidden>
+      <!-- TAB 1: OVERVIEW -->
+      <section role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
+        <div class="panel-body">
+          <section class="card verdict" id="verdict" aria-labelledby="verdict-title"></section>
+
+          <section class="tiles" id="tiles" aria-label="Key figures"></section>
+
+          <div class="chart-grid">
+            <section class="card chart-card" aria-labelledby="yearly-title">
+              <div class="card-head">
+                <div>
+                  <h2 id="yearly-title">Yearly stock gain vs profit growth</h2>
+                  <p class="sub" id="yearly-sub"></p>
+                </div>
+              </div>
+              <div class="legend" id="yearly-legend"></div>
+              <div class="chart-box"><canvas id="yearly-chart" role="img" aria-label="Grouped bar chart of yearly stock gain and yearly profit growth"></canvas></div>
+              <p class="note" id="yearly-note" hidden></p>
+            </section>
+
+            <section class="card chart-card" aria-labelledby="moving-title">
+              <div class="card-head">
+                <div>
+                  <h2 id="moving-title">10-year moving averages</h2>
+                  <p class="sub" id="moving-sub">Stock below the profit line means cheap; above means over-hyped.</p>
+                </div>
+              </div>
+              <div class="legend" id="moving-legend"></div>
+              <div class="chart-box"><canvas id="moving-chart" role="img" aria-label="Line chart of the 10-year moving average of stock gain and of profit growth"></canvas></div>
+              <p class="note" id="moving-note" hidden></p>
+            </section>
+          </div>
+
+          <section class="card profile-card" id="profile-section" aria-labelledby="profile-title" hidden>
+            <div class="card-head">
+              <div>
+                <h2 id="profile-title">Company profile &amp; key facts</h2>
+                <p class="sub" id="profile-sub"></p>
+              </div>
+              <a id="profile-website" class="btn btn-ghost" target="_blank" rel="noopener noreferrer" hidden>
+                <span>Website</span>
+                <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/></svg>
+              </a>
+            </div>
+            <dl class="facts-grid" id="profile-facts"></dl>
+            <details class="about-box" id="profile-about-wrap" hidden>
+              <summary>About the business</summary>
+              <p id="profile-about"></p>
+            </details>
+          </section>
+        </div>
+      </section>
+
+      <!-- TAB 2: FINANCIALS & HEALTH -->
+      <section role="tabpanel" id="panel-financials" aria-labelledby="tab-financials" hidden="until-found">
+        <div class="panel-body">
+          <div class="section-bar">
+            <div>
+              <h2>Fundamentals, valuation &amp; balance sheet</h2>
+              <p class="sub">Toggle between annual (up to 20Y) and quarterly (up to 8Y) series.</p>
+            </div>
+            <fieldset class="seg compact" id="seg-fin-period">
+              <legend class="sr-only">Financial period</legend>
+              <label><input type="radio" name="finPeriod" value="annual" checked><span>Annual</span></label>
+              <label><input type="radio" name="finPeriod" value="quarterly"><span>Quarterly</span></label>
+            </fieldset>
+          </div>
+
+          <div class="chart-grid">
+            <section class="card chart-card" id="card-ownership" aria-labelledby="ownership-title">
+              <div class="card-head">
+                <div>
+                  <h2 id="ownership-title">Ownership structure</h2>
+                  <p class="sub">Free float vs closely held shares</p>
+                </div>
+              </div>
+              <div class="donut-layout" id="ownership-body">
+                <div class="donut-box"><canvas id="ownership-chart" role="img" aria-label="Donut chart of share ownership"></canvas><div class="donut-center" id="ownership-center"></div></div>
+                <ul class="metric-list" id="ownership-legend"></ul>
+              </div>
+              <p class="empty-msg" id="ownership-empty" hidden>Ownership breakdown is unavailable for this symbol.</p>
+            </section>
+
+            <section class="card chart-card" id="card-capital" aria-labelledby="capital-title">
+              <div class="card-head">
+                <div>
+                  <h2 id="capital-title">Capital structure</h2>
+                  <p class="sub">Market cap, debt, cash &amp; enterprise value</p>
+                </div>
+              </div>
+              <div class="chart-box short"><canvas id="capital-chart" role="img" aria-label="Bar chart of capital structure"></canvas></div>
+              <ul class="metric-inline" id="capital-legend"></ul>
+              <p class="empty-msg" id="capital-empty" hidden>Capital structure is unavailable for this symbol.</p>
+            </section>
+          </div>
+
+          <div class="chart-grid">
+            <section class="card chart-card" aria-labelledby="perf-fin-title">
+              <div class="card-head">
+                <div>
+                  <h2 id="perf-fin-title">Growth &amp; profitability</h2>
+                  <p class="sub" id="perf-fin-sub">Revenue, net income, and net margin</p>
+                </div>
+              </div>
+              <div class="legend" id="perf-fin-legend"></div>
+              <div class="chart-box"><canvas id="perf-fin-chart" role="img" aria-label="Revenue and net income bars with net margin"></canvas></div>
+            </section>
+
+            <section class="card chart-card" aria-labelledby="conversion-title">
+              <div class="card-head">
+                <div>
+                  <h2 id="conversion-title">Revenue to profit conversion</h2>
+                  <p class="sub" id="conversion-sub">Latest fiscal year income cascade</p>
+                </div>
+              </div>
+              <div class="chart-box"><canvas id="conversion-chart" role="img" aria-label="Revenue to net income conversion chart"></canvas></div>
+              <p class="empty-msg" id="conversion-empty" hidden>Income conversion breakdown is unavailable for this symbol.</p>
+            </section>
+          </div>
+
+          <div class="chart-grid">
+            <section class="card chart-card" aria-labelledby="val-ratios-title">
+              <div class="card-head">
+                <div>
+                  <h2 id="val-ratios-title">Valuation ratios</h2>
+                  <p class="sub" id="val-ratios-sub">Historical P/E and P/S multiples</p>
+                </div>
+              </div>
+              <div class="legend" id="val-ratios-legend"></div>
+              <div class="chart-box"><canvas id="val-ratios-chart" role="img" aria-label="Historical P/E and P/S ratios"></canvas></div>
+              <p class="empty-msg" id="val-ratios-empty" hidden>Historical valuation ratios are unavailable for this symbol.</p>
+            </section>
+
+            <section class="card chart-card" aria-labelledby="health-debt-title">
+              <div class="card-head">
+                <div>
+                  <h2 id="health-debt-title">Debt level &amp; cash coverage</h2>
+                  <p class="sub" id="health-debt-sub">Total debt vs free cash flow &amp; cash reserves</p>
+                </div>
+              </div>
+              <div class="legend" id="health-debt-legend"></div>
+              <div class="chart-box"><canvas id="health-debt-chart" role="img" aria-label="Debt, free cash flow, and cash comparison"></canvas></div>
+              <p class="empty-msg" id="health-debt-empty" hidden>Debt and cash history is unavailable for this symbol.</p>
+            </section>
+          </div>
+
+          <div class="chart-grid">
+            <section class="card chart-card" id="card-seg-biz" aria-labelledby="seg-biz-title">
+              <div class="card-head">
+                <div>
+                  <h2 id="seg-biz-title">Segment revenue · by business</h2>
+                  <p class="sub" id="seg-biz-sub">Revenue streams across business lines</p>
+                </div>
+              </div>
+              <div class="donut-layout" id="seg-biz-body">
+                <div class="donut-box"><canvas id="seg-biz-chart" role="img" aria-label="Segment revenue by business"></canvas><div class="donut-center" id="seg-biz-center"></div></div>
+                <ul class="metric-list" id="seg-biz-legend"></ul>
+              </div>
+              <p class="empty-msg" id="seg-biz-empty" hidden>Business segment breakdown is not reported for this symbol.</p>
+            </section>
+
+            <section class="card chart-card" id="card-seg-reg" aria-labelledby="seg-reg-title">
+              <div class="card-head">
+                <div>
+                  <h2 id="seg-reg-title">Segment revenue · by region</h2>
+                  <p class="sub" id="seg-reg-sub">Geographical revenue mix</p>
+                </div>
+              </div>
+              <div class="donut-layout" id="seg-reg-body">
+                <div class="donut-box"><canvas id="seg-reg-chart" role="img" aria-label="Segment revenue by region"></canvas><div class="donut-center" id="seg-reg-center"></div></div>
+                <ul class="metric-list" id="seg-reg-legend"></ul>
+              </div>
+              <p class="empty-msg" id="seg-reg-empty" hidden>Regional segment breakdown is not reported for this symbol.</p>
+            </section>
+          </div>
+
+          <section class="card chart-card" aria-labelledby="health-pos-title">
+            <div class="card-head">
+              <div>
+                <h2 id="health-pos-title">Financial position analysis</h2>
+                <p class="sub" id="health-pos-sub">Short-term vs long-term assets and liabilities</p>
+              </div>
+            </div>
+            <div class="legend" id="health-pos-legend"></div>
+            <div class="chart-box short"><canvas id="health-pos-chart" role="img" aria-label="Short-term and long-term assets vs liabilities"></canvas></div>
+            <p class="empty-msg" id="health-pos-empty" hidden>Balance sheet position breakdown is unavailable for this symbol.</p>
+          </section>
+        </div>
+      </section>
+
+      <!-- TAB 3: EARNINGS & DIVIDENDS -->
+      <section role="tabpanel" id="panel-earnings" aria-labelledby="tab-earnings" hidden="until-found">
+        <div class="panel-body">
+          <div class="section-bar">
+            <div>
+              <h2>Earnings forecasts &amp; analyst accuracy</h2>
+              <p class="sub" id="earnings-next-date">Actual reported results vs consensus estimates</p>
+            </div>
+            <fieldset class="seg compact" id="seg-earn-period">
+              <legend class="sr-only">Earnings period</legend>
+              <label><input type="radio" name="earnPeriod" value="annual" checked><span>Annual</span></label>
+              <label><input type="radio" name="earnPeriod" value="quarterly"><span>Quarterly</span></label>
+            </fieldset>
+          </div>
+
+          <div class="chart-grid">
+            <section class="card chart-card" aria-labelledby="earn-rev-title">
+              <div class="card-head">
+                <div>
+                  <h2 id="earn-rev-title">Revenue · actual vs estimate</h2>
+                  <p class="sub">Reported revenue compared to analyst consensus</p>
+                </div>
+              </div>
+              <div class="legend" id="earn-rev-legend"></div>
+              <div class="chart-box"><canvas id="earn-rev-chart" role="img" aria-label="Revenue actual vs consensus estimate"></canvas></div>
+              <p class="empty-msg" id="earn-rev-empty" hidden>Revenue estimates are unavailable for this symbol.</p>
+            </section>
+
+            <section class="card chart-card" aria-labelledby="earn-eps-title">
+              <div class="card-head">
+                <div>
+                  <h2 id="earn-eps-title">EPS · actual vs estimate</h2>
+                  <p class="sub">Reported EPS compared to analyst consensus</p>
+                </div>
+              </div>
+              <div class="legend" id="earn-eps-legend"></div>
+              <div class="chart-box"><canvas id="earn-eps-chart" role="img" aria-label="EPS actual vs consensus estimate"></canvas></div>
+              <p class="empty-msg" id="earn-eps-empty" hidden>EPS estimates are unavailable for this symbol.</p>
+            </section>
+          </div>
+
+          <div class="chart-grid">
+            <section class="card chart-card" aria-labelledby="div-summary-title">
+              <div class="card-head">
+                <div>
+                  <h2 id="div-summary-title">Dividend summary</h2>
+                  <p class="sub">Yield, payout sustainability, and recent dates</p>
+                </div>
+              </div>
+              <div class="donut-layout" id="div-summary-body">
+                <div class="donut-box"><canvas id="div-payout-chart" role="img" aria-label="Dividend payout ratio donut"></canvas><div class="donut-center" id="div-payout-center"></div></div>
+                <dl class="kv-list" id="div-summary-list"></dl>
+              </div>
+              <p class="empty-msg" id="div-summary-empty" hidden>This company does not currently pay a regular cash dividend.</p>
+            </section>
+
+            <section class="card chart-card" aria-labelledby="div-hist-title">
+              <div class="card-head">
+                <div>
+                  <h2 id="div-hist-title">Dividend history</h2>
+                  <p class="sub">Annual dividends per share &amp; yield %</p>
+                </div>
+              </div>
+              <div class="legend" id="div-hist-legend"></div>
+              <div class="chart-box"><canvas id="div-hist-chart" role="img" aria-label="Historical dividends per share"></canvas></div>
+              <p class="empty-msg" id="div-hist-empty" hidden>No annual dividend history available.</p>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: STATEMENTS & CSV -->
+      <section role="tabpanel" id="panel-statements" aria-labelledby="tab-statements" hidden="until-found">
+        <div class="panel-body">
+          <section class="card" aria-labelledby="annual-title">
+            <div class="card-head">
+              <div>
+                <h2 id="annual-title">Annual financial statements</h2>
+                <p class="sub" id="annual-sub"></p>
+              </div>
+              <button type="button" class="btn btn-primary" id="csv-annual">
+                <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+                <span>Export Annual CSV</span>
+              </button>
+            </div>
+            <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="annual-title">
+              <table id="annual-table">
+                <caption class="sr-only">Annual financial history</caption>
+                <thead></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="card chart-card" aria-labelledby="quarterly-title">
+            <div class="card-head">
+              <div>
+                <h2 id="quarterly-title">Quarterly performance</h2>
+                <p class="sub" id="quarterly-sub"></p>
+              </div>
+              <button type="button" class="btn" id="csv-quarterly">
+                <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+                <span>Export Quarterly CSV</span>
+              </button>
+            </div>
+            <div class="chart-box short"><canvas id="quarterly-chart" role="img" aria-label="Bar chart of quarterly net income"></canvas></div>
+            <div class="table-wrapper mt-12" tabindex="0" role="region" aria-label="Quarterly data table">
+              <table id="quarterly-table">
+                <caption class="sr-only">Quarterly financial history</caption>
+                <thead></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 5: MARKET SCREENER (always accessible once universe loads) -->
+    <section role="tabpanel" id="panel-screener" aria-labelledby="tab-screener" hidden="until-found">
+      <div class="panel-body">
+        <section class="card" aria-labelledby="screener-title">
+          <div class="card-head">
+            <div>
+              <h2 id="screener-title">NASDAQ &amp; NYSE market screener</h2>
+              <p class="sub" id="screener-sub">Top 100 NASDAQ + Top 500 NYSE stocks ranked by market cap. Click any row to analyze.</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="csv-screener">
+              <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+              <span>Export Screener CSV</span>
+            </button>
+          </div>
+
+          <div class="screener-filters">
+            <div class="filter-field">
+              <label for="screener-search">Filter ticker or company</label>
+              <input id="screener-search" type="search" placeholder="e.g. NVDA, Apple, Bank…" autocomplete="off">
+            </div>
+            <div class="filter-field">
+              <label for="screener-sector">Sector</label>
+              <select id="screener-sector">
+                <option value="all">All sectors</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="screener-exchange">Exchange</label>
+              <select id="screener-exchange">
+                <option value="all">NASDAQ + NYSE</option>
+                <option value="NASDAQ">NASDAQ only</option>
+                <option value="NYSE">NYSE only</option>
+              </select>
+            </div>
+            <div class="filter-meta" id="screener-shown"></div>
+          </div>
+
+          <div class="table-wrapper screener-table-wrap" tabindex="0" role="region" aria-labelledby="screener-title">
+            <table id="screener-table">
+              <caption class="sr-only">NASDAQ and NYSE top stocks by market cap</caption>
+              <thead></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Fundamentals &amp; live ticks: TradingView public screener &amp; WebSocket. Monthly prices: Yahoo Finance. Zero database, cached 6 hours in memory. Figures can be delayed or inaccurate — screening aid only, not investment advice.</p>
+    <p id="fetched-at"></p>
+  </footer>
+
+  <script src="vendor/chart.umd.min.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
