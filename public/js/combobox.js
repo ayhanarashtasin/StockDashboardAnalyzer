@@ -48,7 +48,7 @@ export function createCombobox({ input, list, onSelect }) {
             h('li', { id: `stock-opt-${i}`, role: 'option', 'aria-selected': 'false', 'data-i': i },
               h('span', { class: 't' }, item.ticker),
               h('span', { class: 'n' }, item.name),
-              h('span', { class: 'm' }, `${item.exchange} #${item.rank} · ${compactMoney(item.marketCap, 'USD')}`)),
+              h('span', { class: 'm' }, `${item.exchange}${item.rank ? ` #${item.rank}` : ''} · ${compactMoney(item.marketCap, 'USD')}`)),
           )
         : [h('li', { class: 'empty', role: 'option', 'aria-disabled': 'true' }, 'No match in this list')]),
     );

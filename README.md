@@ -1,7 +1,6 @@
 # Stock Analyzer: cheap or over-hyped?
 
-Pick any stock from the **top 100 NASDAQ + top 500 NYSE** (by market cap) and see whether its share price
-has been running ahead of its profits.
+Pick a stock from the **top 100 NASDAQ and top 500 NYSE** by market cap or from the **quantum computing** and **gold miners** themes to compare its share price with its profits.
 
 **The rule:** take the last 10 fiscal years. Average the yearly stock gain, average the yearly profit growth.
 Stock average **below** profit average = **cheap**. **Above** = **over-hyped**.
@@ -23,11 +22,17 @@ Deep links work: `http://localhost:3000/#NYSE:BRK.B`.
 
 | Data | Source |
 |---|---|
-| NASDAQ / NYSE lists, market-cap ranking | TradingView public screener (`scanner.tradingview.com`) |
+| NASDAQ, NYSE and NYSE American listings, market cap, since-listing price gain | TradingView public screener (`scanner.tradingview.com`) |
 | 20 years annual + 8 years quarterly net income, EPS, revenue, free cash flow, P/E | same |
 | Monthly price history (split-adjusted, and dividend-adjusted) | Yahoo Finance chart endpoint |
 
 No TradingView account, cookie or session is used or needed. **Never paste cookies or tokens into this project.**
+
+## Market screener
+
+- The theme filters include common shares and ADRs on NASDAQ, NYSE, and NYSE American regardless of market cap. Quantum computing covers direct businesses and selected platform and hardware providers. Gold miners covers producers, explorers, and developers with significant gold operations or projects. Theme membership combines live TradingView name and industry matches with a maintained ticker list in `lib/tradingview.js`.
+- **All-time stock gain** is price change and **net income growth** is the percentage change in annual net income over the same available fiscal years, beginning with the earliest comparable year with positive net income. Pairs need price and net income at both ends. The grid shows the date span and keeps missing values last in either sort direction.
+- **Since-listing gain** ranks the TradingView price return independently of financial history. The fiscal-year columns load in the background when the screener opens. CSV export follows the current filters and sort and includes the fiscal years and available gains.
 
 ## How the numbers are built
 
@@ -60,7 +65,7 @@ No TradingView account, cookie or session is used or needed. **Never paste cooki
 ## Layout
 
 ```
-server.js            HTTP server + /api/universe + /api/stock
+server.js            HTTP server + /api/universe + /api/stock + /api/screener-history
 lib/tradingview.js   universe + fundamentals (screener)
 lib/yahoo.js         monthly prices
 lib/metrics.js       the cheap/over-hyped maths (pure, unit-tested)

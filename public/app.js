@@ -3,7 +3,7 @@ import { pct, signedPct, signedPts, tone, money, compactMoney, compactNum, ratio
 import { createCombobox } from './js/combobox.js';
 import { initTheme, getTokens } from './js/theme.js';
 import { createTabs } from './js/tabs.js';
-import { initSortableHead } from './js/table-sort.js';
+import { initSortableHead, sortTable } from './js/table-sort.js';
 import {
   seriesPalette,
   renderYearly,
@@ -35,7 +35,7 @@ try {
 } catch { /* ignore */ }
 const savePrefs = () => { try { localStorage.setItem('stock-analyzer-prefs', JSON.stringify(prefs)); } catch { /* ignore */ } };
 
-let universe = []; // all 600 NASDAQ + NYSE items
+let universe = [];
 let data = null; // payload for selected stock
 let loadToken = 0;
 let controller = null;
@@ -106,8 +106,16 @@ async function getJson(url, signal) {
 
 /* ---------------------------------------------------------------- tabs & picker */
 
-const tabs = createTabs($('main-tablist'), (panelId) => {
+const tablist = $('main-tablist');
+const tabs = createTabs(tablist, (panelId) => {
   $('dashboard').classList.toggle('tab-inactive', panelId === 'panel-screener');
+  if (panelId === 'panel-screener') {
+    loadScreenerHistory();
+    if (matchMedia('(max-width: 680px)').matches) {
+      const top = window.scrollY + tablist.getBoundingClientRect().top - document.querySelector('.top').offsetHeight - 8;
+      window.scrollTo({ top, behavior: 'instant' });
+    }
+  }
   if (!data) return;
   // Render charts after panel becomes visible so Chart.js measures real layout dimensions.
   requestAnimationFrame(() => renderActivePanel(panelId));
@@ -144,15 +152,19 @@ function renderQuickPicks() {
 }
 
 async function loadUniverse() {
-  setStatus('loading', 'Loading NASDAQ and NYSE market lists…');
+  setStatus('loading', 'Loading stocks…');
   try {
     const u = await getJson('/api/universe');
-    universe = [...u.nasdaq, ...u.nyse].sort((a, b) => (b.marketCap ?? 0) - (a.marketCap ?? 0));
+    universe = [...u.nasdaq, ...u.nyse, ...u.thematic].sort((a, b) => (b.marketCap ?? 0) - (a.marketCap ?? 0));
     combo.setItems(universe);
     combo.setExchange(prefs.exchange);
+    $('screener-exchange').value = prefs.exchange;
     $('screener-count').textContent = String(universe.length);
+    $('screener-count').hidden = false;
+    $('screener-themes-status').hidden = !u.themesUnavailable;
     populateScreenerSectors();
     renderScreenerTable();
+    if (tabs.current === 'panel-screener') loadScreenerHistory();
     renderQuickPicks();
 
     const wanted = decodeURIComponent(location.hash.slice(1)).toUpperCase();
@@ -777,6 +789,54 @@ function renderQuarterlyChartOnly() {
 
 /* ---------------------------------------------------------------- TAB 5: MARKET SCREENER */
 
+const SCREENER_COLUMNS = [
+  { label: 'Company', type: 'text' },
+  { label: 'All-time stock gain', sortLabel: 'FY stock gain' },
+  { label: 'Net income growth', sortLabel: 'FY profit growth' },
+  { label: 'Since-listing gain', sortLabel: 'Since listing' },
+  { label: 'Market cap' },
+  { label: 'Exchange', type: 'text' },
+  { label: 'Sector', type: 'text' },
+  { label: 'Price' },
+  { label: 'Day %' },
+  { label: 'P/E (TTM)' },
+  { label: 'Revenue (FY)' },
+  { label: 'Net income (FY)' },
+  { label: 'Free cash flow' },
+];
+const STOCK_GAIN_COL = 1;
+const INCOME_GROWTH_COL = 2;
+const MARKET_CAP_COL = 4;
+const EXCHANGE_LABELS = { AMEX: 'NYSE American' };
+const THEME_LABELS = { quantum: 'Quantum computing', gold: 'Gold miners' };
+const screenerTable = $('screener-table');
+const screenerSort = $('screener-sort');
+let screenerSortCol = MARKET_CAP_COL;
+let screenerSortDir = 'descending';
+let growthBySymbol = {};
+let historyLoading = false;
+let historyComplete = false;
+let historyTimer;
+
+function initScreenerSort() {
+  screenerSort.replaceChildren(...SCREENER_COLUMNS.map(({ label, sortLabel }, i) => h('option', { value: i }, sortLabel ?? label)));
+  screenerSort.value = String(screenerSortCol);
+  initSortableHead(screenerTable, SCREENER_COLUMNS, {
+    defaultCol: screenerSortCol,
+    statusEl: $('sort-status'),
+    onSort(col, dir) {
+      screenerSortCol = col;
+      screenerSortDir = dir;
+      screenerSort.value = String(col);
+    },
+  });
+  screenerSort.addEventListener('change', () => {
+    screenerSortCol = Number(screenerSort.value);
+    screenerSortDir = SCREENER_COLUMNS[screenerSortCol].type === 'text' ? 'ascending' : 'descending';
+    sortTable(screenerTable, screenerSortCol, screenerSortDir, $('sort-status'));
+  });
+}
+
 function populateScreenerSectors() {
   const sectors = [...new Set(universe.map((u) => u.sector).filter(Boolean))].sort();
   const select = $('screener-sector');
@@ -787,74 +847,122 @@ function filteredScreenerRows() {
   const q = $('screener-search').value.trim().toLowerCase();
   const sector = $('screener-sector').value;
   const exch = $('screener-exchange').value;
+  const theme = $('screener-theme').value;
   return universe.filter((u) => {
     if (exch !== 'all' && u.exchange !== exch) return false;
     if (sector !== 'all' && u.sector !== sector) return false;
+    if (theme !== 'all' && !u.themes.includes(theme)) return false;
     if (q && !u.ticker.toLowerCase().includes(q) && !u.name.toLowerCase().includes(q)) return false;
     return true;
   });
 }
 
 function renderScreenerHighlight() {
-  for (const row of $('screener-table').tBodies[0].rows) {
+  for (const row of screenerTable.tBodies[0].rows) {
     row.dataset.active = String(row.dataset.symbol === data?.symbol);
+  }
+}
+
+function updateGrowthCells(row, result) {
+  const period = result ? `FY${result.startYear}–${result.endYear}` : '';
+  for (const [col, field] of [[STOCK_GAIN_COL, 'stockGain'], [INCOME_GROWTH_COL, 'profitGain']]) {
+    const cell = row.cells[col];
+    const value = result?.[field];
+    cell.dataset.value = value ?? '';
+    cell.className = value == null ? 'na' : tone(value);
+    cell.textContent = signedPct(value);
+    if (period) cell.append(h('small', { class: 'sc-period' }, period));
+  }
+}
+
+async function loadScreenerHistory(retry = false) {
+  if (!universe.length || historyLoading || (historyComplete && !retry)) return;
+  clearTimeout(historyTimer);
+  historyLoading = true;
+  const status = $('screener-history-status');
+  const retryButton = $('screener-retry');
+  retryButton.hidden = true;
+  if (!status.textContent || retry) status.textContent = 'Loading fiscal-year growth…';
+  try {
+    const snapshot = await getJson(`/api/screener-history${retry ? '?retry=1' : ''}`);
+    let visibleChanged = false;
+    for (const row of screenerTable.tBodies[0].rows) {
+      const symbol = row.dataset.symbol;
+      const result = snapshot.rows[symbol];
+      const previous = growthBySymbol[symbol];
+      if (result?.stockGain !== previous?.stockGain || result?.profitGain !== previous?.profitGain
+        || result?.startYear !== previous?.startYear || result?.endYear !== previous?.endYear) {
+        updateGrowthCells(row, result);
+        visibleChanged = true;
+      }
+    }
+    growthBySymbol = snapshot.rows;
+    if (visibleChanged && [STOCK_GAIN_COL, INCOME_GROWTH_COL].includes(screenerSortCol)) {
+      sortTable(screenerTable, screenerSortCol, screenerSortDir);
+    }
+    historyComplete = !snapshot.loading && !snapshot.retryAfterMs && !snapshot.error && snapshot.failed === 0;
+    const message = snapshot.retryAfterMs ? 'History provider is busy. Loading will resume shortly.'
+      : snapshot.loading ? 'Loading fiscal-year growth…'
+      : snapshot.error ? 'Could not load fiscal-year growth.'
+      : snapshot.failed ? `Could not load historical prices for ${snapshot.failed} stocks.`
+      : '';
+    if (status.textContent !== message) status.textContent = message;
+    retryButton.hidden = snapshot.loading || Boolean(snapshot.retryAfterMs) || (!snapshot.error && !snapshot.failed);
+    if (snapshot.loading || snapshot.retryAfterMs) {
+      historyTimer = setTimeout(() => {
+        if (tabs.current === 'panel-screener') loadScreenerHistory();
+      }, Math.max(1500, snapshot.retryAfterMs));
+    }
+  } catch {
+    status.textContent = 'Could not load fiscal-year growth.';
+    retryButton.hidden = false;
+  } finally {
+    historyLoading = false;
   }
 }
 
 function renderScreenerTable() {
   const rows = filteredScreenerRows();
   $('screener-shown').textContent = `Showing ${rows.length} of ${universe.length} stocks`;
-
-  const columns = [
-    { label: 'Company', type: 'text' },
-    { label: 'Exchange', type: 'text' },
-    { label: 'Sector', type: 'text' },
-    { label: 'Price', type: 'number' },
-    { label: 'Day %', type: 'number' },
-    { label: 'Market cap', type: 'number' },
-    { label: 'P/E (TTM)', type: 'number' },
-    { label: 'Revenue (FY)', type: 'number' },
-    { label: 'Net income', type: 'number' },
-    { label: 'Free cash flow', type: 'number' },
-  ];
-  initSortableHead($('screener-table'), columns, { defaultCol: 5, defaultDir: 'descending', statusEl: $('sort-status') });
+  $('csv-screener').disabled = !rows.length;
+  $('screener-empty').hidden = !universe.length || rows.length > 0;
 
   const cell = (valNum, text, cls = '') => h('td', { 'data-value': valNum ?? '', class: cls }, text);
-  $('screener-table').tBodies[0].replaceChildren(
-    ...rows.map((u) =>
-      h(
+  screenerTable.tBodies[0].replaceChildren(
+    ...rows.map((u) => {
+      const row = h(
         'tr',
         {
           'data-symbol': u.symbol,
           'data-active': String(u.symbol === data?.symbol),
-          tabindex: '0',
           onclick: () => {
             selectSymbol(u.symbol);
             tabs.select('panel-overview');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          },
-          onkeydown: (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              selectSymbol(u.symbol);
-              tabs.select('panel-overview');
-            }
+            $('tab-overview').focus({ preventScroll: true });
+            window.scrollTo(0, 0);
           },
         },
         h('th', { scope: 'row', 'data-value': u.ticker },
-          h('div', { class: 'sc-company' }, h('span', { class: 'sc-ticker' }, u.ticker), h('span', { class: 'sc-name', title: u.name }, u.name))),
-        h('td', { 'data-value': u.exchange }, h('span', { class: 'sc-exch' }, u.exchange)),
+          h('button', { type: 'button', class: 'sc-company', title: u.name },
+            h('span', { class: 'sc-ticker' }, u.ticker), h('span', { class: 'sc-name' }, u.name))),
+        h('td'),
+        h('td'),
+        cell(u.sinceListingGain, signedPct(u.sinceListingGain), u.sinceListingGain == null ? 'na' : tone(u.sinceListingGain)),
+        cell(u.marketCap, compactMoney(u.marketCap, 'USD')),
+        h('td', { 'data-value': EXCHANGE_LABELS[u.exchange] ?? u.exchange }, h('span', { class: 'sc-exch' }, EXCHANGE_LABELS[u.exchange] ?? u.exchange)),
         h('td', { 'data-value': u.sector ?? '', class: 'sc-sector', title: u.sector ?? '' }, u.sector ?? '—'),
         cell(u.price, money(u.price, 'USD'), u.price == null ? 'na' : ''),
         cell(u.changePct, u.changePct != null ? signedPct(u.changePct / 100, 2) : '—', tone(u.changePct)),
-        cell(u.marketCap, compactMoney(u.marketCap, 'USD')),
         cell(u.pe, u.pe != null ? ratio(u.pe, 'x', 1) : '—', u.pe == null ? 'na' : ''),
         cell(u.revenue, compactMoney(u.revenue, 'USD'), u.revenue == null ? 'na' : ''),
         cell(u.netIncome, compactMoney(u.netIncome, 'USD'), tone(u.netIncome) === 'neg' ? 'neg' : ''),
         cell(u.fcf, compactMoney(u.fcf, 'USD'), tone(u.fcf) === 'neg' ? 'neg' : ''),
-      ),
-    ),
+      );
+      updateGrowthCells(row, growthBySymbol[u.symbol]);
+      return row;
+    }),
   );
+  sortTable(screenerTable, screenerSortCol, screenerSortDir);
 }
 
 /* ---------------------------------------------------------------- CSV export */
@@ -886,14 +994,22 @@ function exportQuarterlyCsv() {
 }
 
 function exportScreenerCsv() {
-  const rows = filteredScreenerRows();
-  const header = ['symbol', 'ticker', 'name', 'exchange', 'sector', 'price', 'day_change_pct', 'market_cap', 'pe_ttm', 'revenue_fy', 'net_income_fy', 'fcf_fy'];
-  const lines = rows.map((u) => [
-    u.symbol, u.ticker, csvCell(u.name), u.exchange, csvCell(u.sector),
-    csvNum(u.price, 2), csvNum(u.changePct, 2), csvNum(u.marketCap, 0), csvNum(u.pe, 2),
-    csvNum(u.revenue, 0), csvNum(u.netIncome, 0), csvNum(u.fcf, 0),
-  ]);
-  download('nasdaq_nyse_screener.csv', [header, ...lines].map((l) => l.join(',')).join('\n'));
+  const stocks = new Map(universe.map((u) => [u.symbol, u]));
+  const header = ['symbol', 'ticker', 'name', 'exchange', 'sector', 'price', 'day_change_pct', 'market_cap', 'pe_ttm', 'revenue_fy', 'net_income_fy', 'fcf_fy',
+    'themes', 'all_time_stock_gain_pct', 'all_time_net_income_growth_pct', 'start_fy', 'end_fy', 'since_listing_gain_pct'];
+  const asPct = (value) => value == null ? '' : csvNum(value * 100, 2);
+  const lines = [...screenerTable.tBodies[0].rows].map((row) => {
+    const u = stocks.get(row.dataset.symbol);
+    const growth = growthBySymbol[u.symbol];
+    return [
+      u.symbol, u.ticker, csvCell(u.name), u.exchange, csvCell(u.sector),
+      csvNum(u.price, 2), csvNum(u.changePct, 2), csvNum(u.marketCap, 0), csvNum(u.pe, 2),
+      csvNum(u.revenue, 0), csvNum(u.netIncome, 0), csvNum(u.fcf, 0),
+      csvCell(u.themes.map((theme) => THEME_LABELS[theme]).join(', ')),
+      asPct(growth?.stockGain), asPct(growth?.profitGain), growth?.startYear ?? '', growth?.endYear ?? '', asPct(u.sinceListingGain),
+    ];
+  });
+  download('market_screener.csv', [header, ...lines].map((l) => l.join(',')).join('\n'));
 }
 
 /* ---------------------------------------------------------------- wiring */
@@ -921,9 +1037,12 @@ bindSegment('price', 'price', () => data && renderAll());
 bindSegment('finPeriod', 'finPeriod', () => data && renderFinancialsTab());
 bindSegment('earnPeriod', 'earnPeriod', () => data && renderEarningsDividendsTab());
 
+initScreenerSort();
 $('screener-search').addEventListener('input', renderScreenerTable);
+$('screener-theme').addEventListener('change', renderScreenerTable);
 $('screener-sector').addEventListener('change', renderScreenerTable);
 $('screener-exchange').addEventListener('change', renderScreenerTable);
+$('screener-retry').addEventListener('click', () => loadScreenerHistory(true));
 
 $('csv-annual').addEventListener('click', () => data && exportAnnualCsv());
 $('csv-quarterly').addEventListener('click', () => data && exportQuarterlyCsv());

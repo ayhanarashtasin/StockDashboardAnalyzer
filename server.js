@@ -1,5 +1,6 @@
 // Zero-dependency Node server: JSON API + SSE live quotes + static files.
-//   GET /api/universe            top 100 NASDAQ + top 500 NYSE (live, cached 6h in memory)
+//   GET /api/universe            top NASDAQ/NYSE plus quantum and gold stocks
+//   GET /api/screener-history    cached fiscal-year growth and progress for the screener
 //   GET /api/stock?s=NASDAQ:AAPL fundamentals + prices + valuation for one stock
 //   GET /api/stream?s=NASDAQ:AAPL live price ticks (Server-Sent Events)
 
@@ -8,11 +9,12 @@ import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getUniverse, getStock, subscribeQuote, isNotFound } from './lib/service.js';
+import { getUniverse, getScreenerHistory, getStock, subscribeQuote, isNotFound } from './lib/service.js';
+import { SUPPORTED_EXCHANGES } from './lib/tradingview.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
-const SYMBOL_RE = /^(NASDAQ|NYSE):[A-Z0-9._-]{1,12}$/;
+const SYMBOL_RE = new RegExp(`^(${SUPPORTED_EXCHANGES.join('|')}):[A-Z0-9._-]{1,12}$`);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -68,6 +70,9 @@ async function handleStream(url, req, res) {
 async function handleApi(url, req, res) {
   try {
     if (url.pathname === '/api/universe') return sendJson(res, 200, await getUniverse());
+    if (url.pathname === '/api/screener-history') {
+      return sendJson(res, 200, await getScreenerHistory({ retry: url.searchParams.get('retry') === '1' }));
+    }
     if (url.pathname === '/api/stock') {
       const symbol = (url.searchParams.get('s') ?? '').toUpperCase();
       if (!SYMBOL_RE.test(symbol)) return sendJson(res, 400, { error: 'Use ?s=EXCHANGE:TICKER, e.g. NASDAQ:AAPL or NYSE:BRK.B' });

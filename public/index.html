@@ -12,7 +12,7 @@
     } catch {}
   </script>
   <title>Stock Analyzer · Live Valuation & Fundamentals Dashboard</title>
-  <meta name="description" content="Live NASDAQ and NYSE stock analyzer comparing 10-year stock gains against profit growth, with 20-year financials, segments, earnings, dividends, and screener.">
+  <meta name="description" content="Live US stock analyzer and screener with quantum computing stocks, gold miners, historical gains, financials, and dividends.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -73,6 +73,7 @@
           <label><input type="radio" name="exchange" value="all" checked><span>All</span></label>
           <label><input type="radio" name="exchange" value="NASDAQ"><span>NASDAQ</span></label>
           <label><input type="radio" name="exchange" value="NYSE"><span>NYSE</span></label>
+          <label title="NYSE American"><input type="radio" name="exchange" value="AMEX" aria-label="NYSE American"><span>AMEX</span></label>
         </fieldset>
 
         <fieldset class="seg" id="seg-profit">
@@ -111,7 +112,7 @@
         <button type="button" role="tab" id="tab-screener" aria-selected="false" tabindex="-1" data-panel="panel-screener">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></svg>
           <span>Market Screener</span>
-          <span class="tab-pill" id="screener-count">600</span>
+          <span class="tab-pill" id="screener-count" hidden></span>
         </button>
       </div>
     </div>
@@ -445,22 +446,30 @@
     <!-- TAB 5: MARKET SCREENER (always accessible once universe loads) -->
     <section role="tabpanel" id="panel-screener" aria-labelledby="tab-screener" hidden="until-found">
       <div class="panel-body">
-        <section class="card" aria-labelledby="screener-title">
+        <section class="card screener-card" aria-labelledby="screener-title">
           <div class="card-head">
             <div>
-              <h2 id="screener-title">NASDAQ &amp; NYSE market screener</h2>
-              <p class="sub" id="screener-sub">Top 100 NASDAQ + Top 500 NYSE stocks ranked by market cap. Click any row to analyze.</p>
+              <h2 id="screener-title">US market screener</h2>
+              <p class="sub">Top NASDAQ and NYSE stocks, plus quantum computing and gold miners.</p>
             </div>
-            <button type="button" class="btn btn-primary" id="csv-screener">
+            <button type="button" class="btn btn-primary" id="csv-screener" disabled>
               <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-              <span>Export Screener CSV</span>
+              <span>Export CSV</span>
             </button>
           </div>
 
           <div class="screener-filters">
-            <div class="filter-field">
+            <div class="filter-field screener-search-field">
               <label for="screener-search">Filter ticker or company</label>
-              <input id="screener-search" type="search" placeholder="e.g. NVDA, Apple, Bank…" autocomplete="off">
+              <input id="screener-search" type="search" placeholder="e.g. IONQ or Newmont" autocomplete="off">
+            </div>
+            <div class="filter-field">
+              <label for="screener-theme">Theme</label>
+              <select id="screener-theme">
+                <option value="all">All themes</option>
+                <option value="quantum">Quantum computing</option>
+                <option value="gold">Gold miners</option>
+              </select>
             </div>
             <div class="filter-field">
               <label for="screener-sector">Sector</label>
@@ -471,21 +480,35 @@
             <div class="filter-field">
               <label for="screener-exchange">Exchange</label>
               <select id="screener-exchange">
-                <option value="all">NASDAQ + NYSE</option>
-                <option value="NASDAQ">NASDAQ only</option>
-                <option value="NYSE">NYSE only</option>
+                <option value="all">All exchanges</option>
+                <option value="NASDAQ">NASDAQ</option>
+                <option value="NYSE">NYSE</option>
+                <option value="AMEX">NYSE American</option>
               </select>
             </div>
-            <div class="filter-meta" id="screener-shown"></div>
+            <div class="filter-field">
+              <label for="screener-sort">Sort by</label>
+              <select id="screener-sort"></select>
+            </div>
           </div>
-
-          <div class="table-wrapper screener-table-wrap" tabindex="0" role="region" aria-labelledby="screener-title">
+          <div class="screener-table-meta">
+            <span class="filter-meta" id="screener-shown"></span>
+            <span class="sub screener-scroll-hint">Swipe or scroll to see more columns</span>
+          </div>
+          <p class="sub screener-message" id="screener-themes-status" hidden>Theme data is temporarily unavailable.</p>
+          <div class="screener-history">
+            <p class="sub" id="screener-history-status" role="status"></p>
+            <button type="button" id="screener-retry" class="btn" hidden>Retry history</button>
+          </div>
+          <div class="screener-table-wrap table-wrapper" tabindex="0" role="region" aria-labelledby="screener-title" aria-describedby="screener-method">
             <table id="screener-table">
-              <caption class="sr-only">NASDAQ and NYSE top stocks by market cap</caption>
+              <caption class="sr-only">US stocks with historical price and net income growth</caption>
               <thead></thead>
               <tbody></tbody>
             </table>
           </div>
+          <p class="empty-msg" id="screener-empty" hidden>No stocks match these filters.</p>
+          <p class="sub screener-method" id="screener-method">All-time stock gain and net income growth use the same fiscal years and require a profitable starting year. Since-listing gain uses the price history alone.</p>
         </section>
       </div>
     </section>
