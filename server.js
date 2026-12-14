@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getUniverse, getScreenerHistory, getStock, subscribeQuote, isNotFound } from './lib/service.js';
+import { getUniverse, getScreenerHistory, getStock, subscribeQuote, isNotFound, startBackgroundRefresh } from './lib/service.js';
 import { SUPPORTED_EXCHANGES } from './lib/tradingview.js';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -187,5 +187,6 @@ server.on('error', (err) => {
 });
 server.listen(port, () => {
   console.log(`Stock Analyzer running at http://localhost:${port}`);
+  startBackgroundRefresh();
   if (!NO_TUNNEL) startCloudflareTunnel(port);
 });

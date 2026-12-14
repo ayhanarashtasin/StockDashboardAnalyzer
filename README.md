@@ -5,7 +5,7 @@ Pick a stock from the **top 100 NASDAQ and top 500 NYSE** by market cap or from 
 **The rule:** take the last 10 fiscal years. Average the yearly stock gain, average the yearly profit growth.
 Stock average **below** profit average = **cheap**. **Above** = **over-hyped**.
 
-Everything is fetched live and cached in memory for 6 hours. There is no database and no API key.
+Everything is fetched live and kept in memory only. There is no database and no API key. From startup, the server reloads the stock list every 3 hours and recomputes the screener's fiscal-year growth in the background, so visitors don't wait on a cold fetch. A single stock's page is fetched when someone first opens it and cached for 6 hours.
 
 ## Run it
 
@@ -32,7 +32,7 @@ No TradingView account, cookie or session is used or needed. **Never paste cooki
 
 - The theme filters include common shares and ADRs on NASDAQ, NYSE, and NYSE American regardless of market cap. Quantum computing covers direct businesses and selected platform and hardware providers. Gold miners covers producers, explorers, and developers with significant gold operations or projects. Theme membership combines live TradingView name and industry matches with a maintained ticker list in `lib/tradingview.js`.
 - **All-time stock gain** is price change and **net income growth** is the percentage change in annual net income over the same available fiscal years, beginning with the earliest comparable year with positive net income. Pairs need price and net income at both ends. The grid shows the date span and keeps missing values last in either sort direction.
-- **Since-listing gain** ranks the TradingView price return independently of financial history. The fiscal-year columns load in the background when the screener opens. CSV export follows the current filters and sort and includes the fiscal years and available gains.
+- **Since-listing gain** ranks the TradingView price return independently of financial history. The server computes the fiscal-year columns at startup and after each stock-list refresh, and keeps the previous values visible while a refresh runs. CSV export follows the current filters and sort and includes the fiscal years and available gains.
 
 ## How the numbers are built
 

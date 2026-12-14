@@ -934,7 +934,7 @@ async function loadScreenerHistory(retry = false) {
     }
     historyComplete = !snapshot.loading && !snapshot.retryAfterMs && !snapshot.error && snapshot.failed === 0;
     const message = snapshot.retryAfterMs ? 'History provider is busy. Loading will resume shortly.'
-      : snapshot.loading ? 'Loading fiscal-year growth…'
+      : snapshot.loading ? (snapshot.refreshing ? 'Updating fiscal-year growth…' : 'Loading fiscal-year growth…')
       : snapshot.error ? 'Could not load fiscal-year growth.'
       : snapshot.failed ? `Could not load historical prices for ${snapshot.failed} stocks.`
       : '';
