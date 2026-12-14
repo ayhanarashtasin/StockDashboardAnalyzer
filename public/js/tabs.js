@@ -19,7 +19,7 @@ export function createTabs(tablist, onChange) {
       }
     }
     if (focus) tab.focus();
-    tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    tab.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' });
     onChange?.(tab.dataset.panel);
   }
 
@@ -44,6 +44,18 @@ export function createTabs(tablist, onChange) {
 
   for (const [tab, panel] of panels) {
     panel?.addEventListener('beforematch', () => activate(tab));
+  }
+
+  if (!CSS.supports('animation-timeline', 'scroll()') && typeof IntersectionObserver === 'function' && tabs.length > 1) {
+    const first = tabs[0];
+    const last = tabs[tabs.length - 1];
+    const observer = new IntersectionObserver((entries) => {
+      for (const { target, intersectionRatio } of entries) {
+        tablist.classList.toggle(target === first ? 'more-start' : 'more-end', intersectionRatio < 0.99);
+      }
+    }, { root: tablist, threshold: 0.99, rootMargin: '1px' });
+    observer.observe(first);
+    observer.observe(last);
   }
 
   return {

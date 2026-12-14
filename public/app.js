@@ -112,8 +112,17 @@ const tabs = createTabs(tablist, (panelId) => {
   if (panelId === 'panel-screener') {
     loadScreenerHistory();
     if (matchMedia('(max-width: 680px)').matches) {
-      const top = window.scrollY + tablist.getBoundingClientRect().top - document.querySelector('.top').offsetHeight - 8;
-      window.scrollTo({ top, behavior: 'instant' });
+      const topH = document.querySelector('.top').offsetHeight;
+      const tabsTop = tablist.getBoundingClientRect().top - topH - 8;
+      const cardTop = screenerTable.closest('.card').getBoundingClientRect().top - topH - 8;
+      let scrollBy = tabsTop;
+      if (!tablist.querySelector(':focus-visible')) {
+        const tableTop = screenerTable.parentElement.getBoundingClientRect().top;
+        const firstRow = screenerTable.tBodies[0].rows[0];
+        const previewBottom = tableTop + screenerTable.tHead.offsetHeight + (firstRow?.offsetHeight ?? 0);
+        scrollBy = Math.min(cardTop, Math.max(tabsTop, previewBottom - window.innerHeight + 16));
+      }
+      window.scrollTo({ top: window.scrollY + scrollBy, behavior: 'instant' });
     }
   }
   if (!data) return;
@@ -411,23 +420,41 @@ function renderAllTimeSection(t, stockWord) {
   const cur = data.currency;
   const fcur = data.fundamentalCurrency ?? cur;
   const allTime = data.allTime?.[prefs.price] ?? null;
+  const priceHistory = data.allTime?.price;
   const statsEl = $('alltime-stats');
   const legendEl = $('alltime-legend');
   const chartBox = $('alltime-chart').parentElement;
   const emptyEl = $('alltime-empty');
 
-  const statCard = (label, valueRatio, sub) =>
+  const statCard = (label, value, sub, valueTone = '') =>
     h('div', { class: 'alltime-stat' },
       h('div', { class: 'k' }, label),
-      h('div', { class: `v ${tone(valueRatio) === 'pos' ? 'up' : tone(valueRatio) === 'neg' ? 'down' : ''}` }, signedPct(valueRatio, 0)),
-      sub ? h('div', { class: 's' }, sub) : null);
+      h('div', { class: `v ${valueTone === 'pos' ? 'up' : valueTone === 'neg' ? 'down' : ''}` }, value),
+      h('div', { class: 's' }, sub));
+  const growthCard = (label, gain, sub) => statCard(label, signedPct(gain, 0), sub, tone(gain));
+  const statCards = [];
+  if (allTime) {
+    statCards.push(
+      growthCard(`${stockWord} (${allTime.spanYears}Y)`, allTime.stockGain, `${money(allTime.startPrice, cur)} → ${money(allTime.endPrice, cur)}`),
+      growthCard(`Net income (${allTime.spanYears}Y)`, allTime.profitGain, `${compactMoney(allTime.startProfit, fcur)} → ${compactMoney(allTime.endProfit, fcur)}`),
+    );
+  }
+  if (data.perf.all != null) {
+    statCards.push(growthCard(allTime ? 'Since listing (price)' : 'Stock gain since listing (price)', data.perf.all / 100, allTime ? 'Full TradingView listing history' : 'Full listing history'));
+  }
+  if (priceHistory) {
+    const matchingPrice = priceHistory.endProfit >= 0
+      ? priceHistory.startPrice * (priceHistory.endProfit / priceHistory.startProfit)
+      : null;
+    const description = matchingPrice == null ? 'Net income fell more than 100%'
+      : `FY${priceHistory.startYear}–${priceHistory.endYear} · Price gain only`;
+    statCards.push(statCard('Price matching net income growth', money(matchingPrice, cur), description));
+  }
+  statsEl.hidden = statCards.length === 0;
+  statsEl.replaceChildren(...statCards);
 
   if (!allTime) {
     $('alltime-sub').textContent = 'Cumulative net income vs stock gain across available history.';
-    statsEl.hidden = data.perf.all == null;
-    statsEl.replaceChildren(
-      ...(data.perf.all != null ? [statCard('Stock gain since listing (price)', data.perf.all / 100, 'Full listing history')] : []),
-    );
     legendEl.replaceChildren();
     chartBox.hidden = true;
     emptyEl.hidden = false;
@@ -437,15 +464,6 @@ function renderAllTimeSection(t, stockWord) {
   }
 
   $('alltime-sub').textContent = `Cumulative growth from FY${allTime.startYear} to FY${allTime.endYear} (${allTime.spanYears}Y) on the same timeline.`;
-  const statCards = [
-    statCard(`${stockWord} (${allTime.spanYears}Y)`, allTime.stockGain, `${money(allTime.startPrice, cur)} → ${money(allTime.endPrice, cur)}`),
-    statCard(`Net income (${allTime.spanYears}Y)`, allTime.profitGain, `${compactMoney(allTime.startProfit, fcur)} → ${compactMoney(allTime.endProfit, fcur)}`),
-  ];
-  if (data.perf.all != null) {
-    statCards.push(statCard('Since listing (price)', data.perf.all / 100, 'Full TradingView listing history'));
-  }
-  statsEl.hidden = false;
-  statsEl.replaceChildren(...statCards);
 
   legendEl.replaceChildren(legendKey('line', t.stock, stockWord), legendKey('line', t.profit, 'Net income'));
   chartBox.hidden = false;
@@ -694,8 +712,10 @@ function renderEarningsDividendsTab() {
   }
 
   // Dividend history
-  $('div-hist-legend').replaceChildren(legendKey('bar', t.s4, 'Dividends / share (FY)'), legendKey('line', t.profit, 'Dividend yield %'));
   const divCount = renderDividendHistory($('div-hist-chart'), div.history, t, cur);
+  $('div-hist-legend').replaceChildren(...(divCount > 0
+    ? [legendKey('bar', t.s4, 'Dividends / share (FY)'), legendKey('line', t.profit, 'Dividend yield %')]
+    : []));
   $('div-hist-chart').parentElement.hidden = divCount === 0;
   $('div-hist-empty').hidden = divCount > 0;
   if (!divCount) destroyChart('div-hist-chart');
@@ -793,6 +813,7 @@ const SCREENER_COLUMNS = [
   { label: 'Company', type: 'text' },
   { label: 'All-time stock gain', sortLabel: 'FY stock gain' },
   { label: 'Net income growth', sortLabel: 'FY profit growth' },
+  { label: 'Net income growth ÷ stock gain', sortLabel: 'Profit / gain' },
   { label: 'Since-listing gain', sortLabel: 'Since listing' },
   { label: 'Market cap' },
   { label: 'Exchange', type: 'text' },
@@ -806,7 +827,8 @@ const SCREENER_COLUMNS = [
 ];
 const STOCK_GAIN_COL = 1;
 const INCOME_GROWTH_COL = 2;
-const MARKET_CAP_COL = 4;
+const GROWTH_RATIO_COL = 3;
+const MARKET_CAP_COL = 5;
 const EXCHANGE_LABELS = { AMEX: 'NYSE American' };
 const THEME_LABELS = { quantum: 'Quantum computing', gold: 'Gold miners' };
 const screenerTable = $('screener-table');
@@ -863,6 +885,11 @@ function renderScreenerHighlight() {
   }
 }
 
+function netIncomeToStockGain(growth) {
+  const value = (growth?.profitGain ?? NaN) / (growth?.stockGain ?? NaN);
+  return Number.isFinite(value) ? value : null;
+}
+
 function updateGrowthCells(row, result) {
   const period = result ? `FY${result.startYear}–${result.endYear}` : '';
   for (const [col, field] of [[STOCK_GAIN_COL, 'stockGain'], [INCOME_GROWTH_COL, 'profitGain']]) {
@@ -873,6 +900,11 @@ function updateGrowthCells(row, result) {
     cell.textContent = signedPct(value);
     if (period) cell.append(h('small', { class: 'sc-period' }, period));
   }
+  const growthRatio = netIncomeToStockGain(result);
+  const ratioCell = row.cells[GROWTH_RATIO_COL];
+  ratioCell.dataset.value = growthRatio ?? '';
+  ratioCell.className = growthRatio == null ? 'na' : '';
+  ratioCell.textContent = ratio(growthRatio, '×');
 }
 
 async function loadScreenerHistory(retry = false) {
@@ -897,7 +929,7 @@ async function loadScreenerHistory(retry = false) {
       }
     }
     growthBySymbol = snapshot.rows;
-    if (visibleChanged && [STOCK_GAIN_COL, INCOME_GROWTH_COL].includes(screenerSortCol)) {
+    if (visibleChanged && [STOCK_GAIN_COL, INCOME_GROWTH_COL, GROWTH_RATIO_COL].includes(screenerSortCol)) {
       sortTable(screenerTable, screenerSortCol, screenerSortDir);
     }
     historyComplete = !snapshot.loading && !snapshot.retryAfterMs && !snapshot.error && snapshot.failed === 0;
@@ -945,6 +977,7 @@ function renderScreenerTable() {
         h('th', { scope: 'row', 'data-value': u.ticker },
           h('button', { type: 'button', class: 'sc-company', title: u.name },
             h('span', { class: 'sc-ticker' }, u.ticker), h('span', { class: 'sc-name' }, u.name))),
+        h('td'),
         h('td'),
         h('td'),
         cell(u.sinceListingGain, signedPct(u.sinceListingGain), u.sinceListingGain == null ? 'na' : tone(u.sinceListingGain)),
@@ -996,7 +1029,7 @@ function exportQuarterlyCsv() {
 function exportScreenerCsv() {
   const stocks = new Map(universe.map((u) => [u.symbol, u]));
   const header = ['symbol', 'ticker', 'name', 'exchange', 'sector', 'price', 'day_change_pct', 'market_cap', 'pe_ttm', 'revenue_fy', 'net_income_fy', 'fcf_fy',
-    'themes', 'all_time_stock_gain_pct', 'all_time_net_income_growth_pct', 'start_fy', 'end_fy', 'since_listing_gain_pct'];
+    'themes', 'all_time_stock_gain_pct', 'all_time_net_income_growth_pct', 'start_fy', 'end_fy', 'since_listing_gain_pct', 'all_time_net_income_growth_to_stock_gain_ratio'];
   const asPct = (value) => value == null ? '' : csvNum(value * 100, 2);
   const lines = [...screenerTable.tBodies[0].rows].map((row) => {
     const u = stocks.get(row.dataset.symbol);
@@ -1007,6 +1040,7 @@ function exportScreenerCsv() {
       csvNum(u.revenue, 0), csvNum(u.netIncome, 0), csvNum(u.fcf, 0),
       csvCell(u.themes.map((theme) => THEME_LABELS[theme]).join(', ')),
       asPct(growth?.stockGain), asPct(growth?.profitGain), growth?.startYear ?? '', growth?.endYear ?? '', asPct(u.sinceListingGain),
+      netIncomeToStockGain(growth) ?? '',
     ];
   });
   download('market_screener.csv', [header, ...lines].map((l) => l.join(',')).join('\n'));

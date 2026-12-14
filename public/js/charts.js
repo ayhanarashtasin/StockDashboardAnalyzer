@@ -57,11 +57,21 @@ const tooltipBase = (t) => ({
   usePointStyle: true,
 });
 
-const xAxis = (t) => ({
+const xAxis = (t, { autoSkip = true } = {}) => ({
   grid: { display: false },
   border: { color: t.axis },
-  ticks: { color: t.muted, maxRotation: 0, autoSkip: true, autoSkipPadding: 12 },
+  ticks: { color: t.muted, maxRotation: 0, autoSkip, autoSkipPadding: autoSkip ? 12 : 4 },
 });
+
+function wrapAxisLabel(text) {
+  if (text.length <= 9 || !text.includes(' ')) return text;
+  const mid = text.length / 2;
+  let best = -1;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === ' ' && (best === -1 || Math.abs(i - mid) < Math.abs(best - mid))) best = i;
+  }
+  return best === -1 ? text : [text.slice(0, best), text.slice(best + 1)];
+}
 
 const moneyAxis = (t, currency) => ({
   grace: '8%',
@@ -263,7 +273,7 @@ export function renderCapitalStructure(canvas, items, t, currency) {
   mount(canvas, {
     type: 'bar',
     data: {
-      labels: items.map((x) => x.label),
+      labels: items.map((x) => wrapAxisLabel(x.label)),
       datasets: [{
         data: items.map((x) => x.value),
         backgroundColor: items.map((x) => x.color),
@@ -273,13 +283,14 @@ export function renderCapitalStructure(canvas, items, t, currency) {
     },
     options: {
       interaction: { mode: 'index', intersect: false },
-      scales: { x: xAxis(t), y: moneyAxis(t, currency) },
+      scales: { x: xAxis(t, { autoSkip: false }), y: moneyAxis(t, currency) },
       plugins: {
         legend: { display: false },
         tooltip: {
           ...tooltipBase(t),
           callbacks: {
-            label: (ctx) => ` ${ctx.label}: ${compactMoney(ctx.raw, currency)}`,
+            title: (pts) => items[pts[0].dataIndex].label,
+            label: (ctx) => ` ${items[ctx.dataIndex].label}: ${compactMoney(ctx.raw, currency)}`,
           },
         },
       },
@@ -372,7 +383,7 @@ export function renderConversion(canvas, conv, t, currency) {
   mount(canvas, {
     type: 'bar',
     data: {
-      labels: items.map((x) => x.label),
+      labels: items.map((x) => wrapAxisLabel(x.label)),
       datasets: [{
         data: items.map((x) => x.value),
         backgroundColor: items.map((x) => x.color),
@@ -382,16 +393,17 @@ export function renderConversion(canvas, conv, t, currency) {
     },
     options: {
       interaction: { mode: 'index', intersect: false },
-      scales: { x: xAxis(t), y: moneyAxis(t, currency) },
+      scales: { x: xAxis(t, { autoSkip: false }), y: moneyAxis(t, currency) },
       plugins: {
         legend: { display: false },
         tooltip: {
           ...tooltipBase(t),
           callbacks: {
+            title: (pts) => items[pts[0].dataIndex].label,
             label: (ctx) => {
               const rev = conv.revenue;
               const share = rev > 0 ? ` (${pct(ctx.raw / rev, 1)} of rev)` : '';
-              return ` ${ctx.label}: ${compactMoney(ctx.raw, currency)}${share}`;
+              return ` ${items[ctx.dataIndex].label}: ${compactMoney(ctx.raw, currency)}${share}`;
             },
           },
         },
@@ -499,10 +511,11 @@ export function renderDebtCoverage(canvas, rows, t, currency) {
 /** Financial position (Short-term vs Long-term Assets vs Liabilities). */
 export function renderFinancialPosition(canvas, pos, t, currency) {
   if (!pos || [pos.shortAssets, pos.shortLiab, pos.longAssets, pos.longLiab].every((v) => v == null)) return 0;
+  const labels = ['Short term (Current)', 'Long term (Non-current)'];
   mount(canvas, {
     type: 'bar',
     data: {
-      labels: ['Short term (Current)', 'Long term (Non-current)'],
+      labels: labels.map(wrapAxisLabel),
       datasets: [
         { label: 'Assets', data: [pos.shortAssets, pos.longAssets], backgroundColor: t.stock, borderRadius: 6, maxBarThickness: 54 },
         { label: 'Liabilities', data: [pos.shortLiab, pos.longLiab], backgroundColor: t.s5, borderRadius: 6, maxBarThickness: 54 },
@@ -510,12 +523,15 @@ export function renderFinancialPosition(canvas, pos, t, currency) {
     },
     options: {
       interaction: { mode: 'index', intersect: false },
-      scales: { x: xAxis(t), y: moneyAxis(t, currency) },
+      scales: { x: xAxis(t, { autoSkip: false }), y: moneyAxis(t, currency) },
       plugins: {
         legend: { display: false },
         tooltip: {
           ...tooltipBase(t),
-          callbacks: { label: (ctx) => (ctx.raw == null ? null : ` ${ctx.dataset.label}: ${compactMoney(ctx.raw, currency)}`) },
+          callbacks: {
+            title: (pts) => labels[pts[0].dataIndex],
+            label: (ctx) => (ctx.raw == null ? null : ` ${ctx.dataset.label}: ${compactMoney(ctx.raw, currency)}`),
+          },
         },
       },
     },
