@@ -512,6 +512,13 @@ main { padding-block: 14px 12px; display: grid; gap: 14px; grid-template-columns
 .alltime-stat .v { font-family: var(--font-mono); font-size: 1.1875rem; font-weight: 700; margin-block-start: 2px; font-variant-numeric: tabular-nums; }
 .alltime-stat .v.up { color: var(--up); }
 .alltime-stat .v.down { color: var(--down); }
+.alltime-stat .current-price {
+  display: inline-block;
+  max-inline-size: 100%;
+  color: var(--ink-2);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
 .alltime-stat .s { font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-2); margin-block-start: 2px; font-variant-numeric: tabular-nums; }
 
 .live-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 0.7rem; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }

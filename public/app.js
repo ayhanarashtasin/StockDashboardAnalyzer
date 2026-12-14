@@ -74,6 +74,8 @@ function startLiveStream(symbol, token) {
     else if (data._shares != null) data.marketCap = data._shares * quote.price;
     if (data.epsTtm > 0 && !data.currencyMismatch) data.pe = quote.price / data.epsTtm;
     renderHeaderTicker();
+    const currentPrice = $('alltime-current-price');
+    if (currentPrice) currentPrice.textContent = money(data.price, data.currency);
     renderTiles();
     renderFooter();
   };
@@ -448,7 +450,9 @@ function renderAllTimeSection(t, stockWord) {
       : null;
     const description = matchingPrice == null ? 'Net income fell more than 100%'
       : `FY${priceHistory.startYear}–${priceHistory.endYear} · Price gain only`;
-    statCards.push(statCard('Price matching net income growth', money(matchingPrice, cur), description));
+    const currentPrice = h('span', { class: 'current-price' },
+      '(current price: ', h('span', { id: 'alltime-current-price' }, money(data.price, cur)), ')');
+    statCards.push(statCard('Price matching net income growth', [money(matchingPrice, cur), ' ', currentPrice], description));
   }
   statsEl.hidden = statCards.length === 0;
   statsEl.replaceChildren(...statCards);
