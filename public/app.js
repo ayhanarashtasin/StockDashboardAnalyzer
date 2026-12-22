@@ -818,6 +818,7 @@ const SCREENER_COLUMNS = [
   { label: 'All-time stock gain', sortLabel: 'FY stock gain' },
   { label: 'Net income growth', sortLabel: 'FY profit growth' },
   { label: '(Net income growth + net dividends) ÷ stock gain', sortLabel: '(Profit growth + dividends) ÷ gain' },
+  { label: 'EPS growth + dividend yield − price growth', sortLabel: 'EPS growth + dividends − price growth' },
   { label: 'Since-listing gain', sortLabel: 'Since listing' },
   { label: 'Market cap' },
   { label: 'Exchange', type: 'text' },
@@ -832,9 +833,16 @@ const SCREENER_COLUMNS = [
 const STOCK_GAIN_COL = 1;
 const INCOME_GROWTH_COL = 2;
 const GROWTH_RATIO_COL = 3;
-const MARKET_CAP_COL = 5;
+const GROWTH_GAP_COL = 4;
+const MARKET_CAP_COL = 6;
 const EXCHANGE_LABELS = { AMEX: 'NYSE American' };
 const THEME_LABELS = { quantum: 'Quantum computing', gold: 'Gold miners' };
+const GAP_REASONS = {
+  eps_average_not_positive: '3Y avg EPS ≤ 0',
+  incomplete_eps_history: 'Needs 13Y of EPS',
+  incomplete_price_history: 'Needs 10Y of prices',
+  no_dividend_data: 'No dividend data',
+};
 const screenerTable = $('screener-table');
 const screenerSort = $('screener-sort');
 let screenerSortCol = MARKET_CAP_COL;
@@ -890,7 +898,7 @@ function renderScreenerHighlight() {
 }
 
 function updateGrowthCells(row, result) {
-  const period = result ? `FY${result.startYear}–${result.endYear}` : '';
+  const period = result?.startYear != null ? `FY${result.startYear}–${result.endYear}` : '';
   for (const [col, field] of [[STOCK_GAIN_COL, 'stockGain'], [INCOME_GROWTH_COL, 'profitGain']]) {
     const cell = row.cells[col];
     const value = result?.[field];
@@ -904,6 +912,20 @@ function updateGrowthCells(row, result) {
   ratioCell.dataset.value = growthRatio ?? '';
   ratioCell.className = growthRatio == null ? 'na' : '';
   ratioCell.textContent = ratio(growthRatio, '×');
+  updateGrowthGapCell(row.cells[GROWTH_GAP_COL], result?.growthGap);
+}
+
+function updateGrowthGapCell(cell, gap) {
+  const value = gap?.value;
+  const loss = gap?.status === 'loss_making';
+  cell.dataset.value = value ?? ''; // blank sorts last either way, which keeps unranked stocks out of the ranking
+  cell.className = value == null ? 'na' : tone(value);
+  cell.title = value == null ? ''
+    : `Per year: EPS growth ${pct(gap.epsGrowth)} + dividend yield ${pct(gap.dividendYield)} − price growth ${pct(gap.priceGrowth)}`;
+  cell.replaceChildren(loss ? h('span', { class: 'sc-flag' }, 'Loss-making') : signedPts(value));
+  const note = loss ? [`FY${gap.lossYear} `, h('span', {}, `EPS ${money(gap.lossEps, 'USD', gap.lossEps > -0.01 ? 4 : 2)}`)]
+    : value == null ? GAP_REASONS[gap?.status] : `FY${gap.startYear}–${gap.endYear}`;
+  if (note) cell.append(h('small', { class: 'sc-period' }, note));
 }
 
 async function loadScreenerHistory(retry = false) {
@@ -920,16 +942,13 @@ async function loadScreenerHistory(retry = false) {
     for (const row of screenerTable.tBodies[0].rows) {
       const symbol = row.dataset.symbol;
       const result = snapshot.rows[symbol];
-      const previous = growthBySymbol[symbol];
-      if (result?.stockGain !== previous?.stockGain || result?.profitGain !== previous?.profitGain
-        || result?.growthRatio !== previous?.growthRatio || result?.startYear !== previous?.startYear
-        || result?.endYear !== previous?.endYear) {
+      if (JSON.stringify(result) !== JSON.stringify(growthBySymbol[symbol])) {
         updateGrowthCells(row, result);
         visibleChanged = true;
       }
     }
     growthBySymbol = snapshot.rows;
-    if (visibleChanged && [STOCK_GAIN_COL, INCOME_GROWTH_COL, GROWTH_RATIO_COL].includes(screenerSortCol)) {
+    if (visibleChanged && [STOCK_GAIN_COL, INCOME_GROWTH_COL, GROWTH_RATIO_COL, GROWTH_GAP_COL].includes(screenerSortCol)) {
       sortTable(screenerTable, screenerSortCol, screenerSortDir);
     }
     historyComplete = !snapshot.loading && !snapshot.retryAfterMs && !snapshot.error && snapshot.failed === 0;
@@ -977,6 +996,7 @@ function renderScreenerTable() {
         h('th', { scope: 'row', 'data-value': u.ticker },
           h('button', { type: 'button', class: 'sc-company', title: u.name },
             h('span', { class: 'sc-ticker' }, u.ticker), h('span', { class: 'sc-name' }, u.name))),
+        h('td'),
         h('td'),
         h('td'),
         h('td'),
@@ -1030,11 +1050,14 @@ function exportScreenerCsv() {
   const stocks = new Map(universe.map((u) => [u.symbol, u]));
   const header = ['symbol', 'ticker', 'name', 'exchange', 'sector', 'price', 'day_change_pct', 'market_cap', 'pe_ttm', 'revenue_fy', 'net_income_fy', 'fcf_fy',
     'themes', 'all_time_stock_gain_pct', 'all_time_net_income_growth_pct', 'start_fy', 'end_fy', 'since_listing_gain_pct',
-    'all_time_net_income_growth_plus_dividends_to_stock_gain_ratio', 'all_time_net_dividend_pct'];
+    'all_time_net_income_growth_plus_dividends_to_stock_gain_ratio', 'all_time_net_dividend_pct',
+    'eps_growth_plus_dividend_yield_minus_price_growth_pts', 'eps_growth_per_year_pct', 'avg_annual_dividend_yield_pct', 'price_growth_per_year_pct',
+    'ten_year_start_fy', 'ten_year_end_fy', 'ten_year_status'];
   const asPct = (value) => value == null ? '' : csvNum(value * 100, 2);
   const lines = [...screenerTable.tBodies[0].rows].map((row) => {
     const u = stocks.get(row.dataset.symbol);
     const growth = growthBySymbol[u.symbol];
+    const gap = growth?.growthGap;
     return [
       u.symbol, u.ticker, csvCell(u.name), u.exchange, csvCell(u.sector),
       csvNum(u.price, 2), csvNum(u.changePct, 2), csvNum(u.marketCap, 0), csvNum(u.pe, 2),
@@ -1042,6 +1065,8 @@ function exportScreenerCsv() {
       csvCell(u.themes.map((theme) => THEME_LABELS[theme]).join(', ')),
       asPct(growth?.stockGain), asPct(growth?.profitGain), growth?.startYear ?? '', growth?.endYear ?? '', asPct(u.sinceListingGain),
       growth?.growthRatio ?? '', asPct(growth?.dividendReturn),
+      asPct(gap?.value), asPct(gap?.epsGrowth), asPct(gap?.dividendYield), asPct(gap?.priceGrowth),
+      gap?.startYear ?? '', gap?.endYear ?? '', gap?.status ?? '',
     ];
   });
   download('market_screener.csv', [header, ...lines].map((l) => l.join(',')).join('\n'));

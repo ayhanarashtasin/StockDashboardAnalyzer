@@ -508,7 +508,10 @@
             </table>
           </div>
           <p class="empty-msg" id="screener-empty" hidden>No stocks match these filters.</p>
-          <p class="sub screener-method" id="screener-method">The ratio is (net income growth + all-time net dividend) ÷ all-time stock gain. All three use the same fiscal-year span, starting in a profitable year. Net dividend is cash dividends per share divided by the starting share price, before taxes and without reinvestment. The ratio is unavailable if stock gain is zero or comparable data is missing. Since-listing gain uses price history alone.</p>
+          <div class="sub screener-method" id="screener-method">
+            <p>The ratio (×) is (net income growth + all-time net dividend) ÷ all-time stock gain. All three use the same fiscal-year span, starting in a profitable year. Net dividend is cash dividends per share divided by the starting share price, before taxes and without reinvestment. The ratio is unavailable if stock gain is zero or comparable data is missing. Since-listing gain uses price history alone.</p>
+            <p>The points score (pts) is annualized EPS growth + average annual dividend yield − annualized share-price growth over the last 10 fiscal years. Above zero, earnings and dividends outpaced the share price. EPS is diluted and compares three-year averages 10 years apart. Each year’s dividends are divided by the share price at the start of that year. Stocks with negative EPS in the latest fiscal year are flagged Loss-making and not ranked. Stocks are also not ranked if either average EPS is zero or negative, or if history is too short.</p>
+          </div>
         </section>
       </div>
     </section>

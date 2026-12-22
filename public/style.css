@@ -682,12 +682,15 @@ td.na { color: var(--muted); }
   font-size: 0.875rem;
 }
 .filter-meta { font-family: var(--font-mono); font-size: 0.78125rem; color: var(--ink-2); }
-.screener-method { margin-block: 8px 0; }
+.screener-method { display: grid; gap: 6px; margin-block: 8px 0; }
 .screener-table-meta, .screener-history { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
 .screener-table-meta, .screener-history:not(:has(p:empty)), .screener-message { margin-block-end: 8px; }
 .screener-history p:empty, #screener-retry[hidden] { display: none; }
 .screener-table-wrap { max-block-size: min(640px, 66vh); max-block-size: min(640px, 66svh); scroll-padding-block-start: 3.5rem; }
 #screener-table thead button { min-block-size: 44px; }
+/* The two formula columns are read side by side: wrapping their long headers keeps the values close. */
+#screener-table thead th:is(:nth-child(4), :nth-child(5)) { min-inline-size: 12rem; max-inline-size: 12rem; }
+#screener-table thead th:is(:nth-child(4), :nth-child(5)) button { white-space: normal; text-align: end; line-height: 1.25; }
 #screener-table tbody th { padding: 0; }
 #screener-table tbody tr { cursor: pointer; }
 #screener-table tbody tr[data-active="true"] th,
@@ -706,9 +709,11 @@ td.na { color: var(--muted); }
 .sc-company:focus-visible, #screener-table thead button:focus-visible { outline-offset: -3px; }
 .sc-ticker { font-family: var(--font-mono); font-weight: 700; color: var(--ink); }
 .sc-name { color: var(--ink-2); font-weight: 400; font-size: 0.8125rem; max-inline-size: 24ch; overflow: hidden; text-overflow: ellipsis; }
-.sc-exch { font-family: var(--font-mono); font-size: 0.72rem; padding: 2px 6px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); color: var(--ink-2); }
+.sc-exch, .sc-flag { font-family: var(--font-mono); font-size: 0.72rem; padding: 2px 6px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); color: var(--ink-2); }
+.sc-flag { display: inline-block; margin-block-end: 2px; font-family: var(--font-sans); line-height: 1.2; border-color: var(--critical); color: var(--ink); }
 .sc-sector { font-family: var(--font-sans); color: var(--ink-2); text-align: start; max-inline-size: 20ch; overflow: hidden; text-overflow: ellipsis; }
 .sc-period { display: block; color: var(--ink-2); font-family: var(--font-sans); font-size: 0.6875rem; font-weight: 400; white-space: nowrap; }
+.sc-period span { white-space: nowrap; } /* never split a minus sign from its amount */
 
 @container screener (max-width: 900px) {
   .screener-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -724,10 +729,11 @@ td.na { color: var(--muted); }
   .screener-filters input, .screener-filters select { padding-inline: 8px; font-size: 1rem; }
   .screener-table-meta { align-items: baseline; }
   #screener-table thead th:is(:nth-child(2), :nth-child(3)) { min-inline-size: 5.5rem; max-inline-size: 5.5rem; }
-  #screener-table thead th:nth-child(4) { min-inline-size: 6.5rem; max-inline-size: 6.5rem; }
+  #screener-table thead th:is(:nth-child(4), :nth-child(5)) { min-inline-size: 6.5rem; max-inline-size: 6.5rem; }
   #screener-table tbody td:is(:nth-child(2), :nth-child(3)) { min-inline-size: 5.5rem; }
-  #screener-table tbody td:nth-child(4) { min-inline-size: 6.5rem; }
-  #screener-table thead th:nth-child(-n + 4) button { white-space: normal; line-height: 1.15; }
+  #screener-table tbody td:is(:nth-child(4), :nth-child(5)) { min-inline-size: 6.5rem; }
+  #screener-table tbody td:nth-child(5) .sc-period { white-space: normal; }
+  #screener-table thead th:nth-child(-n + 5) button { white-space: normal; text-align: center; line-height: 1.15; }
   #screener-table thead button, #screener-table tbody td { padding-inline: 6px; }
   .sc-company { flex-direction: column; justify-content: center; gap: 2px; inline-size: 4.75rem; padding: 6px; }
   .sc-name { max-inline-size: 100%; font-size: 0.6875rem; }

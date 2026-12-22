@@ -33,7 +33,8 @@ No TradingView account, cookie or session is used or needed. **Never paste cooki
 - The theme filters include common shares and ADRs on NASDAQ, NYSE, and NYSE American regardless of market cap. Quantum computing covers direct businesses and selected platform and hardware providers. Gold miners covers producers, explorers, and developers with significant gold operations or projects. Theme membership combines live TradingView name and industry matches with a maintained ticker list in `lib/tradingview.js`.
 - **All-time stock gain** is price change and **net income growth** is the percentage change in annual net income over the same available fiscal years, beginning with the earliest comparable year with positive net income. Pairs need price and net income at both ends. The grid shows the date span and keeps missing values last in either sort direction.
 - **(Net income growth + dividends) ÷ stock gain** adds the cash dividend return over that same span to net income growth, then divides by the price gain. The dividend return is summed split-adjusted cash dividends per share divided by the starting share price, before taxes and without reinvestment.
-- **Since-listing gain** ranks the TradingView price return independently of financial history. The server computes the fiscal-year columns at startup and after each stock-list refresh, and keeps the previous values visible while a refresh runs. CSV export follows the current filters and sort and includes the fiscal years and available gains.
+- **EPS growth + dividend yield − price growth** sits next to that ratio for comparison. It is a percentage-point score over the last 10 fiscal years, so a nearly flat share price cannot blow it up. EPS growth annualizes the change between two three-year averages of diluted EPS that end 10 years apart (13 fiscal years of EPS needed). Dividend yield is the average of 10 yearly yields, each year's cash dividends divided by the share price at the start of that year. Price growth is price-only, so dividends count once. A stock with negative EPS in its latest fiscal year is flagged **Loss-making**. It is not ranked and sorts last, like stocks with a zero or negative EPS average at either end or too little history.
+- **Since-listing gain** ranks the TradingView price return independently of financial history. The server computes the fiscal-year columns at startup and after each stock-list refresh, and keeps the previous values visible while a refresh runs. CSV export follows the current filters and sort and includes the fiscal years, available gains, and the score's three parts.
 
 ## How the numbers are built
 
@@ -61,6 +62,8 @@ No TradingView account, cookie or session is used or needed. **Never paste cooki
   for anything commercial, swap in a licensed feed (the fetchers are isolated in `lib/tradingview.js` and `lib/yahoo.js`).
 - Companies with under ~3 years of history get "Not enough history".
 - ADRs report in another currency in some cases; a warning chip is shown when price and report currency differ.
+- TradingView's EPS history for a few ADRs switches share basis partway (IBN, SMFG, CIB and VIV as of December 2026),
+  which can move their EPS growth + dividend yield − price growth score by a few points.
 - Free-tier data can be wrong or delayed. This is a screening aid, not investment advice.
 
 ## Layout
