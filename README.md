@@ -24,7 +24,7 @@ Deep links work: `http://localhost:3000/#NYSE:BRK.B`.
 |---|---|
 | NASDAQ, NYSE and NYSE American listings, market cap, since-listing price gain | TradingView public screener (`scanner.tradingview.com`) |
 | 20 years annual + 8 years quarterly net income, EPS, revenue, free cash flow, P/E | same |
-| Monthly price history (split-adjusted, and dividend-adjusted) | Yahoo Finance chart endpoint |
+| Monthly price history (split-adjusted and dividend-adjusted), cash dividend history | Yahoo Finance chart endpoint |
 
 No TradingView account, cookie or session is used or needed. **Never paste cookies or tokens into this project.**
 
@@ -32,6 +32,7 @@ No TradingView account, cookie or session is used or needed. **Never paste cooki
 
 - The theme filters include common shares and ADRs on NASDAQ, NYSE, and NYSE American regardless of market cap. Quantum computing covers direct businesses and selected platform and hardware providers. Gold miners covers producers, explorers, and developers with significant gold operations or projects. Theme membership combines live TradingView name and industry matches with a maintained ticker list in `lib/tradingview.js`.
 - **All-time stock gain** is price change and **net income growth** is the percentage change in annual net income over the same available fiscal years, beginning with the earliest comparable year with positive net income. Pairs need price and net income at both ends. The grid shows the date span and keeps missing values last in either sort direction.
+- **(Net income growth + dividends) ÷ stock gain** adds the cash dividend return over that same span to net income growth, then divides by the price gain. The dividend return is summed split-adjusted cash dividends per share divided by the starting share price, before taxes and without reinvestment.
 - **Since-listing gain** ranks the TradingView price return independently of financial history. The server computes the fiscal-year columns at startup and after each stock-list refresh, and keeps the previous values visible while a refresh runs. CSV export follows the current filters and sort and includes the fiscal years and available gains.
 
 ## How the numbers are built

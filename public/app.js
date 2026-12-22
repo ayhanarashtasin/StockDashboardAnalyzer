@@ -817,7 +817,7 @@ const SCREENER_COLUMNS = [
   { label: 'Company', type: 'text' },
   { label: 'All-time stock gain', sortLabel: 'FY stock gain' },
   { label: 'Net income growth', sortLabel: 'FY profit growth' },
-  { label: 'Net income growth ÷ stock gain', sortLabel: 'Profit / gain' },
+  { label: '(Net income growth + net dividends) ÷ stock gain', sortLabel: '(Profit growth + dividends) ÷ gain' },
   { label: 'Since-listing gain', sortLabel: 'Since listing' },
   { label: 'Market cap' },
   { label: 'Exchange', type: 'text' },
@@ -889,11 +889,6 @@ function renderScreenerHighlight() {
   }
 }
 
-function netIncomeToStockGain(growth) {
-  const value = (growth?.profitGain ?? NaN) / (growth?.stockGain ?? NaN);
-  return Number.isFinite(value) ? value : null;
-}
-
 function updateGrowthCells(row, result) {
   const period = result ? `FY${result.startYear}–${result.endYear}` : '';
   for (const [col, field] of [[STOCK_GAIN_COL, 'stockGain'], [INCOME_GROWTH_COL, 'profitGain']]) {
@@ -904,7 +899,7 @@ function updateGrowthCells(row, result) {
     cell.textContent = signedPct(value);
     if (period) cell.append(h('small', { class: 'sc-period' }, period));
   }
-  const growthRatio = netIncomeToStockGain(result);
+  const growthRatio = result?.growthRatio;
   const ratioCell = row.cells[GROWTH_RATIO_COL];
   ratioCell.dataset.value = growthRatio ?? '';
   ratioCell.className = growthRatio == null ? 'na' : '';
@@ -927,7 +922,8 @@ async function loadScreenerHistory(retry = false) {
       const result = snapshot.rows[symbol];
       const previous = growthBySymbol[symbol];
       if (result?.stockGain !== previous?.stockGain || result?.profitGain !== previous?.profitGain
-        || result?.startYear !== previous?.startYear || result?.endYear !== previous?.endYear) {
+        || result?.growthRatio !== previous?.growthRatio || result?.startYear !== previous?.startYear
+        || result?.endYear !== previous?.endYear) {
         updateGrowthCells(row, result);
         visibleChanged = true;
       }
@@ -1033,7 +1029,8 @@ function exportQuarterlyCsv() {
 function exportScreenerCsv() {
   const stocks = new Map(universe.map((u) => [u.symbol, u]));
   const header = ['symbol', 'ticker', 'name', 'exchange', 'sector', 'price', 'day_change_pct', 'market_cap', 'pe_ttm', 'revenue_fy', 'net_income_fy', 'fcf_fy',
-    'themes', 'all_time_stock_gain_pct', 'all_time_net_income_growth_pct', 'start_fy', 'end_fy', 'since_listing_gain_pct', 'all_time_net_income_growth_to_stock_gain_ratio'];
+    'themes', 'all_time_stock_gain_pct', 'all_time_net_income_growth_pct', 'start_fy', 'end_fy', 'since_listing_gain_pct',
+    'all_time_net_income_growth_plus_dividends_to_stock_gain_ratio', 'all_time_net_dividend_pct'];
   const asPct = (value) => value == null ? '' : csvNum(value * 100, 2);
   const lines = [...screenerTable.tBodies[0].rows].map((row) => {
     const u = stocks.get(row.dataset.symbol);
@@ -1044,7 +1041,7 @@ function exportScreenerCsv() {
       csvNum(u.revenue, 0), csvNum(u.netIncome, 0), csvNum(u.fcf, 0),
       csvCell(u.themes.map((theme) => THEME_LABELS[theme]).join(', ')),
       asPct(growth?.stockGain), asPct(growth?.profitGain), growth?.startYear ?? '', growth?.endYear ?? '', asPct(u.sinceListingGain),
-      netIncomeToStockGain(growth) ?? '',
+      growth?.growthRatio ?? '', asPct(growth?.dividendReturn),
     ];
   });
   download('market_screener.csv', [header, ...lines].map((l) => l.join(',')).join('\n'));

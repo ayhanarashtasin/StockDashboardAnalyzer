@@ -13,6 +13,7 @@ import { getUniverse, getScreenerHistory, getStock, subscribeQuote, isNotFound, 
 import { SUPPORTED_EXCHANGES } from './lib/tradingview.js';
 
 const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || undefined;
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const SYMBOL_RE = new RegExp(`^(${SUPPORTED_EXCHANGES.join('|')}):[A-Z0-9._-]{1,12}$`);
 
@@ -179,14 +180,14 @@ server.on('error', (err) => {
   if (err.code === 'EADDRINUSE' && !process.env.PORT && port < PORT + 20) {
     port += 1;
     console.warn(`Port ${port - 1} is in use, trying ${port}…`);
-    server.listen(port);
+    server.listen(port, HOST);
     return;
   }
   console.error(err.code === 'EADDRINUSE' ? `Port ${port} is already in use.` : err.message);
   process.exit(1);
 });
-server.listen(port, () => {
-  console.log(`Stock Analyzer running at http://localhost:${port}`);
+server.listen(port, HOST, () => {
+  console.log(`Stock Analyzer running at http://${HOST || 'localhost'}:${port}`);
   startBackgroundRefresh();
   if (!NO_TUNNEL) startCloudflareTunnel(port);
 });

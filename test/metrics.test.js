@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changeRatio, mean, median, priceAtFiscalYearEnds, computeValuation, horizonChanges, buildAllTime } from '../lib/metrics.js';
+import { changeRatio, mean, median, priceAtFiscalYearEnds, computeValuation, horizonChanges, buildAllTime, computeScreenerGrowth } from '../lib/metrics.js';
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} !~ ${b}`);
 
@@ -194,4 +194,45 @@ test('buildAllTime anchors on earliest year with positive price and profit', () 
   near(all.series.at(-1).profitCum, 3);
 
   assert.equal(buildAllTime([{ year: 2025, fyEnd: '2025-12', price: 100, profit: 50 }]), null);
+});
+
+test('screener ratio adds unreinvested dividends over the matched fiscal-year span', () => {
+  const growth = computeScreenerGrowth({
+    years: [2025, 2024, 2023],
+    fyEndUnix: unix(2025, 9),
+    profit: [150, 100, -10],
+    bars: [
+      { y: 2023, m: 8, close: 50 },
+      { y: 2024, m: 8, close: 100 },
+      { y: 2025, m: 8, close: 125 },
+    ],
+    dividends: [
+      { month: '2024-09', amount: 20 }, // already passed at the starting close
+      { month: '2024-10', amount: 3 },
+      { month: '2025-09', amount: 2 },
+      { month: '2025-10', amount: 10 }, // after the ending close
+    ],
+  });
+  assert.equal(growth.startYear, 2024);
+  near(growth.stockGain, 0.25);
+  near(growth.profitGain, 0.5);
+  near(growth.dividendReturn, 0.05);
+  near(growth.growthRatio, 2.2);
+});
+
+test('screener distinguishes no dividends from missing data and handles zero stock gain', () => {
+  const input = {
+    years: [2025, 2024],
+    fyEndUnix: unix(2025, 12),
+    profit: [150, 100],
+    bars: decBars({ 2024: 100, 2025: 125 }),
+  };
+  const noDividends = computeScreenerGrowth({ ...input, dividends: [] });
+  assert.equal(noDividends.dividendReturn, 0);
+  near(noDividends.growthRatio, 2);
+  const missingDividends = computeScreenerGrowth({ ...input, dividends: null });
+  assert.equal(missingDividends.dividendReturn, null);
+  assert.equal(missingDividends.growthRatio, null);
+  const flatPrice = computeScreenerGrowth({ ...input, bars: decBars({ 2024: 100, 2025: 100 }), dividends: [] });
+  assert.equal(flatPrice.growthRatio, null);
 });
