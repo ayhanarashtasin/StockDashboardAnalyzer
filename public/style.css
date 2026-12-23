@@ -772,7 +772,9 @@ td.na { color: var(--muted); }
   html { scroll-padding-top: 7.75rem; }
   .top-inner { grid-template-columns: 1fr auto; }
   .top-search { grid-column: 1 / -1; order: 3; }
+  .combo-box input { padding-inline-end: 12px; }
   .kbd-hint { display: none; }
+  .tile .value { font-size: 1.125rem; }
   #stock-list { max-block-size: min(380px, calc(100dvh - 140px)); }
   #stock-list li { grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: center; }
   #stock-list .n { grid-column: 1 / -1; order: 3; }

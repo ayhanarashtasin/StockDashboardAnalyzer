@@ -19,8 +19,9 @@ function currencyFormat(currency, options) {
 
 const withMinus = (s) => s.replace(/^-/, MINUS);
 
-export function money(x, currency, digits = 2) {
-  return isNum(x) ? withMinus(currencyFormat(currency, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(x)) : '—';
+export function money(x, currency, digits) {
+  const opts = digits != null ? { minimumFractionDigits: digits, maximumFractionDigits: digits } : {};
+  return isNum(x) ? withMinus(currencyFormat(currency, opts).format(x)) : '—';
 }
 
 export function compactMoney(x, currency) {

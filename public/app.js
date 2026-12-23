@@ -166,7 +166,7 @@ async function loadUniverse() {
   setStatus('loading', 'Loading stocks…');
   try {
     const u = await getJson('/api/universe');
-    universe = [...u.nasdaq, ...u.nyse, ...u.thematic].sort((a, b) => (b.marketCap ?? 0) - (a.marketCap ?? 0));
+    universe = [...u.nasdaq, ...u.nyse, ...(u.pinned ?? []), ...u.thematic].sort((a, b) => (b.marketCap ?? 0) - (a.marketCap ?? 0));
     combo.setItems(universe);
     combo.setExchange(prefs.exchange);
     $('screener-exchange').value = prefs.exchange;
@@ -705,7 +705,7 @@ function renderEarningsDividendsTab() {
     const kv = (k, v) => h('div', { class: 'kv-row' }, h('dt', {}, k), h('dd', {}, v));
     $('div-summary-list').replaceChildren(
       kv('Dividend yield (TTM)', div.yieldPct != null ? `${div.yieldPct.toFixed(2)}%` : '—'),
-      kv('Last dividend amount', div.lastAmount != null ? money(div.lastAmount, cur, 2) : '—'),
+      kv('Last dividend amount', div.lastAmount != null ? money(div.lastAmount, cur) : '—'),
       kv('Last ex-dividend date', unixDate(div.exDate)),
       kv('Last payment date', unixDate(div.paymentDate)),
     );
@@ -835,7 +835,7 @@ const INCOME_GROWTH_COL = 2;
 const GROWTH_RATIO_COL = 3;
 const GROWTH_GAP_COL = 4;
 const MARKET_CAP_COL = 6;
-const EXCHANGE_LABELS = { AMEX: 'NYSE American' };
+const EXCHANGE_LABELS = { AMEX: 'NYSE American', OTC: 'OTC', TSE: 'Tokyo (TSE)', KRX: 'Korea (KRX)' };
 const THEME_LABELS = { quantum: 'Quantum computing', gold: 'Gold miners' };
 const GAP_REASONS = {
   eps_average_not_positive: '3Y avg EPS ≤ 0',
@@ -886,7 +886,10 @@ function filteredScreenerRows() {
     if (exch !== 'all' && u.exchange !== exch) return false;
     if (sector !== 'all' && u.sector !== sector) return false;
     if (theme !== 'all' && !u.themes.includes(theme)) return false;
-    if (q && !u.ticker.toLowerCase().includes(q) && !u.name.toLowerCase().includes(q)) return false;
+    if (q && !u.ticker.toLowerCase().includes(q)
+      && !u.name.toLowerCase().includes(q)
+      && !u.yahooTicker?.toLowerCase().includes(q)
+      && !u.symbol.toLowerCase().includes(q)) return false;
     return true;
   });
 }
@@ -923,7 +926,7 @@ function updateGrowthGapCell(cell, gap) {
   cell.title = value == null ? ''
     : `Per year: EPS growth ${pct(gap.epsGrowth)} + dividend yield ${pct(gap.dividendYield)} − price growth ${pct(gap.priceGrowth)}`;
   cell.replaceChildren(loss ? h('span', { class: 'sc-flag' }, 'Loss-making') : signedPts(value));
-  const note = loss ? [`FY${gap.lossYear} `, h('span', {}, `EPS ${money(gap.lossEps, 'USD', gap.lossEps > -0.01 ? 4 : 2)}`)]
+  const note = loss ? [`FY${gap.lossYear} `, h('span', {}, `EPS ${money(gap.lossEps, gap.lossCurrency ?? 'USD', gap.lossEps > -0.01 ? 4 : undefined)}`)]
     : value == null ? GAP_REASONS[gap?.status] : `FY${gap.startYear}–${gap.endYear}`;
   if (note) cell.append(h('small', { class: 'sc-period' }, note));
 }
@@ -1004,7 +1007,7 @@ function renderScreenerTable() {
         cell(u.marketCap, compactMoney(u.marketCap, 'USD')),
         h('td', { 'data-value': EXCHANGE_LABELS[u.exchange] ?? u.exchange }, h('span', { class: 'sc-exch' }, EXCHANGE_LABELS[u.exchange] ?? u.exchange)),
         h('td', { 'data-value': u.sector ?? '', class: 'sc-sector', title: u.sector ?? '' }, u.sector ?? '—'),
-        cell(u.price, money(u.price, 'USD'), u.price == null ? 'na' : ''),
+        cell(u.price, money(u.price, u.currency), u.price == null ? 'na' : ''),
         cell(u.changePct, u.changePct != null ? signedPct(u.changePct / 100, 2) : '—', tone(u.changePct)),
         cell(u.pe, u.pe != null ? ratio(u.pe, 'x', 1) : '—', u.pe == null ? 'na' : ''),
         cell(u.revenue, compactMoney(u.revenue, 'USD'), u.revenue == null ? 'na' : ''),
@@ -1048,7 +1051,7 @@ function exportQuarterlyCsv() {
 
 function exportScreenerCsv() {
   const stocks = new Map(universe.map((u) => [u.symbol, u]));
-  const header = ['symbol', 'ticker', 'name', 'exchange', 'sector', 'price', 'day_change_pct', 'market_cap', 'pe_ttm', 'revenue_fy', 'net_income_fy', 'fcf_fy',
+  const header = ['symbol', 'ticker', 'name', 'exchange', 'sector', 'price', 'price_currency', 'day_change_pct', 'market_cap', 'pe_ttm', 'revenue_fy', 'net_income_fy', 'fcf_fy',
     'themes', 'all_time_stock_gain_pct', 'all_time_net_income_growth_pct', 'start_fy', 'end_fy', 'since_listing_gain_pct',
     'all_time_net_income_growth_plus_dividends_to_stock_gain_ratio', 'all_time_net_dividend_pct',
     'eps_growth_plus_dividend_yield_minus_price_growth_pts', 'eps_growth_per_year_pct', 'avg_annual_dividend_yield_pct', 'price_growth_per_year_pct',
@@ -1060,7 +1063,7 @@ function exportScreenerCsv() {
     const gap = growth?.growthGap;
     return [
       u.symbol, u.ticker, csvCell(u.name), u.exchange, csvCell(u.sector),
-      csvNum(u.price, 2), csvNum(u.changePct, 2), csvNum(u.marketCap, 0), csvNum(u.pe, 2),
+      csvNum(u.price, 2), u.currency ?? 'USD', csvNum(u.changePct, 2), csvNum(u.marketCap, 0), csvNum(u.pe, 2),
       csvNum(u.revenue, 0), csvNum(u.netIncome, 0), csvNum(u.fcf, 0),
       csvCell(u.themes.map((theme) => THEME_LABELS[theme]).join(', ')),
       asPct(growth?.stockGain), asPct(growth?.profitGain), growth?.startYear ?? '', growth?.endYear ?? '', asPct(u.sinceListingGain),
@@ -1120,7 +1123,8 @@ addEventListener('keydown', (e) => {
 
 addEventListener('hashchange', () => {
   const symbol = decodeURIComponent(location.hash.slice(1)).toUpperCase();
-  if (symbol && symbol !== data?.symbol && combo.find(symbol)) selectSymbol(symbol);
+  const match = symbol ? combo.find(symbol) : null;
+  if (match && match.symbol !== data?.symbol) selectSymbol(match.symbol);
 });
 
 addEventListener('pagehide', stopLiveStream);

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { changeRatio, mean, median, priceAtFiscalYearEnds, computeValuation, horizonChanges, buildAllTime, computeScreenerGrowth, computeGrowthGap } from '../lib/metrics.js';
+import { money } from '../public/js/format.js';
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} !~ ${b}`);
 
@@ -309,4 +310,11 @@ test('growth gap needs all eleven year-end prices, and tells no dividends from m
   const none = computeGrowthGap({ ...input, dividends: [] });
   assert.equal(none.dividendYield, 0);
   near(none.value, 0.04);
+});
+
+test('money formats currencies with native decimal precision unless overridden', () => {
+  assert.equal(money(341.5, 'USD'), '$341.50');
+  assert.equal(money(6034, 'JPY'), '¥6,034');
+  assert.equal(money(180800, 'KRW'), '₩180,800');
+  assert.equal(money(-0.0034, 'USD', 4), '−$0.0034');
 });

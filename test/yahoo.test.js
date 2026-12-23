@@ -19,9 +19,14 @@ const series = (months, gran = '1mo') => {
 };
 const monthly = (n) => Array.from({ length: n }, (_, i) => [2024 + Math.floor(i / 12), (i % 12) + 1]);
 
-test('maps TradingView share-class tickers to Yahoo', () => {
+test('maps TradingView share-class and international symbols to Yahoo', () => {
   assert.equal(toYahooSymbol('BRK.B'), 'BRK-B');
   assert.equal(toYahooSymbol('AAPL'), 'AAPL');
+  assert.equal(toYahooSymbol('NYSE:BRK.B'), 'BRK-B');
+  assert.equal(toYahooSymbol('OTC:IFNNY'), 'IFNNY');
+  assert.equal(toYahooSymbol('TSE:6954'), '6954.T');
+  assert.equal(toYahooSymbol('TSE:6981'), '6981.T');
+  assert.equal(toYahooSymbol('KRX:005930'), '005930.KS');
 });
 
 test('requests an explicit period, never range=max (which silently downgrades to 3-month bars)', async () => {

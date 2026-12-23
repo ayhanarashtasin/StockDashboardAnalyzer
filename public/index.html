@@ -12,7 +12,7 @@
     } catch {}
   </script>
   <title>Stock Analyzer · Live Valuation & Fundamentals Dashboard</title>
-  <meta name="description" content="Live US stock analyzer and screener with quantum computing stocks, gold miners, historical gains, financials, and dividends.">
+  <meta name="description" content="Live stock analyzer and screener with NASDAQ, NYSE, AMEX, OTC, Tokyo, and Korea listings, quantum computing, gold miners, historical gains, financials, and dividends.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -74,6 +74,9 @@
           <label><input type="radio" name="exchange" value="NASDAQ"><span>NASDAQ</span></label>
           <label><input type="radio" name="exchange" value="NYSE"><span>NYSE</span></label>
           <label title="NYSE American"><input type="radio" name="exchange" value="AMEX" aria-label="NYSE American"><span>AMEX</span></label>
+          <label title="OTC Markets"><input type="radio" name="exchange" value="OTC" aria-label="OTC Markets"><span>OTC</span></label>
+          <label title="Tokyo Stock Exchange"><input type="radio" name="exchange" value="TSE" aria-label="Tokyo Stock Exchange"><span>TSE</span></label>
+          <label title="Korea Exchange"><input type="radio" name="exchange" value="KRX" aria-label="Korea Exchange"><span>KRX</span></label>
         </fieldset>
 
         <fieldset class="seg" id="seg-profit">
@@ -449,8 +452,8 @@
         <section class="card screener-card" aria-labelledby="screener-title">
           <div class="card-head">
             <div>
-              <h2 id="screener-title">US market screener</h2>
-              <p class="sub">Top NASDAQ and NYSE stocks, plus quantum computing and gold miners.</p>
+              <h2 id="screener-title">Market screener</h2>
+              <p class="sub">Top NASDAQ and NYSE stocks, plus quantum computing, gold miners, and tracked OTC, Japan, and Korea listings.</p>
             </div>
             <button type="button" class="btn btn-primary" id="csv-screener" disabled>
               <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
@@ -484,6 +487,9 @@
                 <option value="NASDAQ">NASDAQ</option>
                 <option value="NYSE">NYSE</option>
                 <option value="AMEX">NYSE American</option>
+                <option value="OTC">OTC Markets</option>
+                <option value="TSE">Tokyo (TSE)</option>
+                <option value="KRX">Korea (KRX)</option>
               </select>
             </div>
             <div class="filter-field">
@@ -502,7 +508,7 @@
           </div>
           <div class="screener-table-wrap table-wrapper" tabindex="0" role="region" aria-labelledby="screener-title" aria-describedby="screener-method">
             <table id="screener-table">
-              <caption class="sr-only">US stocks with historical price and net income growth</caption>
+              <caption class="sr-only">Stocks with historical price and net income growth</caption>
               <thead></thead>
               <tbody></tbody>
             </table>

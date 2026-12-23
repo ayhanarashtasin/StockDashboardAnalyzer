@@ -8,12 +8,14 @@ const MAX_RESULTS = 100;
 
 function score(item, q) {
   const t = item.ticker.toLowerCase();
+  const alt = item.yahooTicker?.toLowerCase();
+  const sym = item.symbol.toLowerCase();
   const n = item.name.toLowerCase();
-  if (t === q) return 0;
-  if (t.startsWith(q)) return 1;
+  if (t === q || alt === q || sym === q) return 0;
+  if (t.startsWith(q) || alt?.startsWith(q) || sym.startsWith(q)) return 1;
   if (n.startsWith(q)) return 2;
   if (n.split(/\s+/).some((w) => w.startsWith(q))) return 3;
-  if (t.includes(q)) return 4;
+  if (t.includes(q) || alt?.includes(q) || sym.includes(q)) return 4;
   if (n.includes(q)) return 5;
   return -1;
 }
@@ -116,7 +118,7 @@ export function createCombobox({ input, list, onSelect }) {
     setItems(next) { items = next; input.disabled = false; input.placeholder = 'Search ticker or company…'; },
     setExchange(value) { exchange = value; if (open) render(input.value); },
     setValue(item) { selected = item; input.value = item ? label(item) : ''; },
-    find: (symbol) => items.find((i) => i.symbol === symbol) ?? null,
+    find: (symbol) => items.find((i) => i.symbol === symbol || i.yahooTicker?.toUpperCase() === symbol) ?? null,
     get count() { return exchange === 'all' ? items.length : items.filter((i) => i.exchange === exchange).length; },
   };
 }

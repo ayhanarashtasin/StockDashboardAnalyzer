@@ -1,6 +1,6 @@
 # Stock Analyzer: cheap or over-hyped?
 
-Pick a stock from the **top 100 NASDAQ and top 500 NYSE** by market cap or from the **quantum computing** and **gold miners** themes to compare its share price with its profits.
+Pick a stock from the **top 100 NASDAQ and top 500 NYSE** by market cap, the **quantum computing** and **gold miners** themes, or pinned **US, OTC, Tokyo (TSE), and Korea (KRX)** stocks to compare its share price with its profits.
 
 **The rule:** take the last 10 fiscal years. Average the yearly stock gain, average the yearly profit growth.
 Stock average **below** profit average = **cheap**. **Above** = **over-hyped**.
@@ -22,7 +22,7 @@ Deep links work: `http://localhost:3000/#NYSE:BRK.B`.
 
 | Data | Source |
 |---|---|
-| NASDAQ, NYSE and NYSE American listings, market cap, since-listing price gain | TradingView public screener (`scanner.tradingview.com`) |
+| NASDAQ, NYSE, AMEX, OTC, TSE, and KRX listings, market cap, since-listing price gain | TradingView public screener (`scanner.tradingview.com`) |
 | 20 years annual + 8 years quarterly net income, EPS, revenue, free cash flow, P/E | same |
 | Monthly price history (split-adjusted and dividend-adjusted), cash dividend history | Yahoo Finance chart endpoint |
 

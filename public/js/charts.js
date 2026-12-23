@@ -542,7 +542,7 @@ export function renderFinancialPosition(canvas, pos, t, currency) {
 /** Earnings Actual vs Consensus Estimate (Revenue or EPS). */
 export function renderEarningsEstimates(canvas, rows, t, { isMoney, currency }) {
   if (!rows?.length) return 0;
-  const fmt = (v) => (isMoney ? compactMoney(v, currency) : money(v, currency, 2));
+  const fmt = (v) => (isMoney ? compactMoney(v, currency) : money(v, currency));
   mount(canvas, {
     type: 'bar',
     data: {
@@ -562,7 +562,7 @@ export function renderEarningsEstimates(canvas, rows, t, { isMoney, currency }) 
               grace: '10%',
               border: { display: false },
               grid: { color: (ctx) => (ctx.tick.value === 0 ? t.axis : t.grid), lineWidth: 1 },
-              ticks: { color: t.muted, maxTicksLimit: 6, callback: (v) => money(v, currency, 2) },
+              ticks: { color: t.muted, maxTicksLimit: 6, callback: (v) => money(v, currency) },
             },
       },
       plugins: {
@@ -684,7 +684,7 @@ export function renderDividendHistory(canvas, history, t, currency) {
           grace: '10%',
           border: { display: false },
           grid: { color: t.grid },
-          ticks: { color: t.muted, maxTicksLimit: 6, callback: (v) => money(v, currency, 2) },
+          ticks: { color: t.muted, maxTicksLimit: 6, callback: (v) => money(v, currency) },
         },
         y1: {
           position: 'right',
@@ -703,7 +703,7 @@ export function renderDividendHistory(canvas, history, t, currency) {
               if (ctx.raw == null) return null;
               return ctx.dataset.yAxisID === 'y1'
                 ? ` ${ctx.dataset.label}: ${Number(ctx.raw).toFixed(2)}%`
-                : ` ${ctx.dataset.label}: ${money(ctx.raw, currency, 2)}`;
+                : ` ${ctx.dataset.label}: ${money(ctx.raw, currency)}`;
             },
           },
         },
